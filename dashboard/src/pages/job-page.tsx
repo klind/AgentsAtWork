@@ -118,9 +118,9 @@ export function JobPage() {
           <JobActions job={job} size="default" done={(answer, label) => done(answer === null ? null : `${label} ${job.name}: ${answer}`)} />
         </div>
 
-        <Card className="px-4 py-4 md:px-6">
+        <div className="py-2">
           <StageBar job={job} ledger={data.ledger} />
-        </Card>
+        </div>
 
         {job.reason && !explanation && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
         {job.dryRunEnded && !job.reason && <Notice tone="warn">{DRY_RUN_ENDED}</Notice>}

@@ -4,7 +4,7 @@ import { cn } from 'cn';
 
 /**
  * The stages a job goes through as dots on a line (asked for by Kristian, 2026-11-28). The line and
- * the dots turn blue up to the stage the job is at. That dot is ringed while the job works there,
+ * the dots turn blue up to the stage the job is at. That dot is ringed and pulses while the job works there,
  * red when it waits there for a person, gray when it was cancelled there.
  */
 export function StageBar({ job, ledger }: { job: Pick<Job, 'state' | 'approvalRequired'>; ledger: readonly LedgerEntry[] }) {
@@ -30,7 +30,11 @@ export function StageBar({ job, ledger }: { job: Pick<Job, 'state' | 'approvalRe
           <li key={stage.label} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col items-center gap-2">
             <div className="flex w-full items-center">
               <span aria-hidden className={cn('h-0.5 flex-1', index === 0 ? 'invisible' : reached ? 'bg-primary' : 'bg-border')} />
-              <span aria-hidden className={cn('size-2.5 shrink-0 rounded-full', dot)} />
+              <span aria-hidden className="relative flex size-2.5 shrink-0">
+                {/* The dot the job works at pulses, like the spinner on its row. */}
+                {current && how === 'working' && <span className="absolute inset-0 animate-ping rounded-full bg-primary opacity-60" />}
+                <span className={cn('relative size-2.5 rounded-full', dot)} />
+              </span>
               <span aria-hidden className={cn('h-0.5 flex-1', index === stages.length - 1 ? 'invisible' : index < at ? 'bg-primary' : 'bg-border')} />
             </div>
             <span className={cn('px-0.5 text-center text-[11px] leading-tight', current ? 'font-medium text-foreground' : 'hidden text-muted-foreground sm:block')}>{stage.label}</span>
