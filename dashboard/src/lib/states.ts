@@ -49,3 +49,11 @@ export function stateTone(state: string): Tone {
 export function isEnded(state: string): boolean {
   return state === 'Merged' || state === 'Cancelled';
 }
+
+/**
+ * Whether the runtime is at work on the job: a session, a gate, or waiting on CI, which it watches
+ * itself. Not while the job waits on a person (red or yellow), and not once it has ended.
+ */
+export function isWorking(state: string): boolean {
+  return stateTone(state) === 'idle' && !isEnded(state);
+}

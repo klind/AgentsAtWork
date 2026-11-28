@@ -194,6 +194,13 @@ next run without asking:
   tokens, the token shows as Pending until an owner approves it under the organization's
   Settings, Personal access tokens, Pending requests.
 
+Once the coder's token holds, setup asks for the name and email the agents' commits carry, and
+writes them into the account's own git config (`git config --global`). Press Enter twice to take
+what it offers: the coder's username and its GitHub private address,
+`<id>+<username>@users.noreply.github.com`, so GitHub links the commits to the coder account and no
+real address goes into the history. Without a name and email every commit fails, and a job stops at
+the push with its work uncommitted. Doctor checks them on every run.
+
 ## 8. The repository config
 
 The playground needs an `.agentsatwork.yml` on its default branch. When there is none, setup clones

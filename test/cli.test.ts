@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -142,7 +142,7 @@ describe('the agentsatwork command', () => {
   });
 
   it('doctor prints a line per check and exits 1 when one fails, 0 when none does', async () => {
-    await writeFile(join(dir, 'agentsatwork.yaml'), config());
+    await writeFile(join(dir, 'agentsatwork.yaml'), config({ session_env: '[PATH, HOME]' }));
     const lines = [
       { area: 'Harness', passed: true, found: 'claude-code: claude 2.1.325' },
       { area: 'Harness', passed: false, found: 'claude-code: not ready', remedy: 'Make it ready.' },
@@ -156,8 +156,12 @@ describe('the agentsatwork command', () => {
     });
     // The code host is not asked: its stand-in refuses the token, which ends the checks there.
     const forge = () => ({ identity: async () => Promise.reject(new ForgeError('refused')) }) as unknown as ForgeAdapter;
+    // A home folder whose git config names the commits.
+    await mkdir(join(dir, 'home'));
+    await writeFile(join(dir, 'home', '.gitconfig'), '[user]\n\tname = coder-bot\n\temail = 42+coder-bot@users.noreply.github.com\n');
+    const environment = { PATH: process.env.PATH, HOME: join(dir, 'home') };
 
-    expect(await main(['doctor'], { ...io(), doctor: { harnesses: harness(false), forge } })).toBe(1);
+    expect(await main(['doctor'], { ...io(), doctor: { harnesses: harness(false), forge, environment } })).toBe(1);
     expect(out).toContain('ok    Harness     claude-code: claude 2.1.325\n');
     expect(out).toContain('FAIL  People      dana@acme.example: claude-code: not ready\n                  fix: Make it ready.\n');
     expect(out).toContain('FAIL  Identities  coder: the token was refused: refused\n');
@@ -172,14 +176,14 @@ describe('the agentsatwork command', () => {
       'protected_paths: []\nhuman_merge_paths: []\nrequired_checks: { source: list, names: [build] }\nauto_merge_label: llm-auto-merge\nisolation: host\n';
     const sound = (token: string) =>
       ({
-        identity: async () => ({ login: token === 'reviewer-token' ? 'reviewer-bot' : 'coder-bot' }),
+        identity: async () => ({ login: token === 'reviewer-token' ? 'reviewer-bot' : 'coder-bot', id: 42 }),
         repository: async () => ({ defaultBranch: 'main', canPush: true, autoMergeAllowed: true }),
         fileOnBranch: async () => repoConfig,
         hasLabel: async () => true,
         admitted: async () => {},
         mergeWay: async () => ({ kind: 'auto', method: 'squash' }),
       }) as unknown as ForgeAdapter;
-    const code = await main(['doctor'], { ...io(), doctor: { harnesses: harness(true), forge: sound } });
+    const code = await main(['doctor'], { ...io(), doctor: { harnesses: harness(true), forge: sound, environment } });
     expect(out).toMatch(/All \d+ checks passed\.\n$/);
     expect(code).toBe(0);
   });

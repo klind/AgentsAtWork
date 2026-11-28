@@ -140,14 +140,14 @@ describe('the GitHub forge adapter', () => {
   it('answers what doctor asks: whose token it is, what a repository allows, a file on a branch, a label', async () => {
     const repository = { default_branch: 'main', allow_auto_merge: true, permissions: { pull: true, push: true } };
     const { executor, calls } = scripted(
-      { stdout: '{"login": "coder-bot"}' },
+      { stdout: '{"login": "coder-bot", "id": 42}' },
       { stdout: JSON.stringify(repository) },
       { stdout: 'stack: node\n' },
       { stdout: '{"name": "llm-auto-merge"}' },
     );
     const github = forge(executor);
 
-    expect(await github.identity()).toEqual({ login: 'coder-bot' });
+    expect(await github.identity()).toEqual({ login: 'coder-bot', id: 42 });
     expect(await github.repository('acme/api')).toEqual({ defaultBranch: 'main', canPush: true, autoMergeAllowed: true });
     expect(await github.fileOnBranch('acme/api', 'release/1', '.agentsatwork.yml')).toBe('stack: node\n');
     expect(await github.hasLabel('acme/api', 'llm-auto-merge')).toBe(true);

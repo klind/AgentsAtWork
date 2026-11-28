@@ -372,8 +372,8 @@ export function githubForge(options: GitHubOptions): ForgeAdapter {
 
     async identity() {
       const user = parse(await gh(['api', 'user']));
-      if (!isObject(user) || typeof user.login !== 'string') throw new ForgeError('gh api user printed no account');
-      return { login: user.login };
+      if (!isObject(user) || typeof user.login !== 'string' || typeof user.id !== 'number') throw new ForgeError('gh api user printed no account');
+      return { login: user.login, id: user.id };
     },
 
     async repository(repo) {

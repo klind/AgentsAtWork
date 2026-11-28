@@ -67,7 +67,7 @@ const forge = (token: string): ForgeAdapter =>
     identity: async () => {
       const login = host.accounts[token];
       if (login === undefined) throw new ForgeError('Bad credentials');
-      return { login };
+      return { login, id: 42 };
     },
     repository: async () => ({ defaultBranch: 'main', canPush: host.canPush ?? true, autoMergeAllowed: true }),
     admitted: async () => {
@@ -136,8 +136,8 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe('agentsatwork setup', () => {
   it('walks from nothing to a running service, writing each answer down, and a second run asks nothing', async () => {
     // The account and the teampack, the playground, the two accounts, the person, and the Enter after the sudo lines.
-    // The playground pasted as its address.
-    answers = [...START, 'https://github.com/acme/api.git', 'coder-bot', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
+    // The playground pasted as its address. The name and email on the commits are taken with Enter.
+    answers = [...START, 'https://github.com/acme/api.git', 'coder-bot', '', '', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
     hidden = ['coder-token', 'reviewer-token', 'good'];
     await setup();
 
@@ -162,6 +162,9 @@ describe('agentsatwork setup', () => {
     expect(printed).toContain('run agentsatwork logs');
     expect(printed).toContain('ssh -N -L 5199:127.0.0.1:5199 <user>@<server address>');
     expect(printed).toContain('assigned to @coder-bot');
+    // The commits carry the coder account and its private address, in this account's own git config.
+    expect(readFileSync(join(dir, 'home', '.gitconfig'), 'utf8')).toBe('[user]\n\tname = coder-bot\n\temail = 42+coder-bot@users.noreply.github.com\n');
+    expect(printed).toContain('git commits as coder-bot <42+coder-bot@users.noreply.github.com>');
     expect(printed).toContain('   GitHub username of the coder account, as in github.com/<username>: ');
     expect(printed).toContain('\n   The GitHub username of dana@acme.example: the account they open issues with, as in github.com/<username>.\n   GitHub username of dana@acme.example: ');
     const unit = readFileSync(join(dir, 'home', 'agentsatwork.service'), 'utf8');
@@ -173,7 +176,7 @@ describe('agentsatwork setup', () => {
     hidden = [];
     await setup();
     expect(printed).not.toContain('?');
-    expect(printed.match(/^ ✓ /gm)).toHaveLength(13);
+    expect(printed.match(/^ ✓ /gm)).toHaveLength(14);
   });
 
   it('asks for the account name first, and on another account prints the lines to make it and switch, writing nothing', async () => {
@@ -225,7 +228,7 @@ describe('agentsatwork setup', () => {
     host.repoConfig = null;
 
     // Through the accounts, then Enter for every proposed value but the test paths.
-    answers = [...START, 'acme/api', 'coder-bot', 'reviewer-bot', '', '', '', '', 'test/**, src/**/*.test.ts'];
+    answers = [...START, 'acme/api', 'coder-bot', '', '', 'reviewer-bot', '', '', '', '', 'test/**, src/**/*.test.ts'];
     hidden = ['coder-token', 'reviewer-token'];
     await expect(setup()).rejects.toThrow(`commit it to main of acme/api as .agentsatwork.yml, and run setup again`);
     const proposal = readFileSync(join(dir, 'proposed.agentsatwork.yml'), 'utf8');
@@ -331,7 +334,7 @@ describe('agentsatwork setup', () => {
   });
 
   it('stops at the service until it runs, with the line that shows its log', async () => {
-    answers = [...START, 'acme/api', 'coder-bot', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
+    answers = [...START, 'acme/api', 'coder-bot', '', '', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
     hidden = ['coder-token', 'reviewer-token', 'good'];
     const stuck = { ...executor, run: (request: Parameters<Executor['run']>[0], signal?: AbortSignal) => ('shell' in request.command && request.command.shell.startsWith('systemctl is-active') ? Promise.resolve(result(3)) : executor.run(request, signal)) };
     await expect(setup({ executor: stuck })).rejects.toThrow('journalctl -u agentsatwork -n 50');

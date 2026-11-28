@@ -93,8 +93,11 @@ export interface ForgeAdapter {
 
   // What `doctor` asks (DESIGN.md section 13). All of it reads; none of it changes anything.
 
-  /** The account the coder's token belongs to. Fails when the token is not valid. */
-  identity(): Promise<{ login: string }>;
+  /**
+   * The account the coder's token belongs to: its login, and its number, which setup builds the
+   * account's private commit address from. Fails when the token is not valid.
+   */
+  identity(): Promise<{ login: string; id: number }>;
   /** What the code host says about a repository, as the coder's token sees it. */
   repository(repo: string): Promise<RepositoryFacts>;
   /**

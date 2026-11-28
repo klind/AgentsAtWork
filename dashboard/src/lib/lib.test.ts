@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './api';
 import { splitDiff } from './diff';
 import { checkSaid, describedSaid, lastExplanation, timeline, workSaid } from './ledger';
-import { stateName, stateTone } from './states';
+import { isWorking, stateName, stateTone } from './states';
 
 /** What the dashboard reads out of the runtime's answers, ported from the pages it embedded before (2026-11-28). */
 
@@ -77,5 +77,10 @@ describe('a state as the dashboard shows it', () => {
     expect(stateTone('Merged')).toBe('good');
     expect(stateTone('Implementing')).toBe('idle');
     expect(stateName('SomethingNew')).toBe('SomethingNew');
+  });
+
+  it('turns while the runtime works on the job, and not while it waits on a person or has ended', () => {
+    expect(['Implementing', 'AwaitingCi', 'Reviewing'].map(isWorking)).toEqual([true, true, true]);
+    expect(['NeedsHuman', 'AwaitingApproval', 'Merged', 'Cancelled'].map(isWorking)).toEqual([false, false, false, false]);
   });
 });

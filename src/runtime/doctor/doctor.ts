@@ -19,6 +19,7 @@ import { NotifyError, createNotifier, type Notifier, type NotifierOptions } from
 import { fail, pass, type CheckLine } from './check.js';
 import { journalLine, mayReadJournal } from '../logs.js';
 import { GH_UPGRADE, ghVersionProblem } from '../gh-version.js';
+import { gitIdentity, identityLines } from '../git-identity.js';
 import { cloneProblem } from '../teampack/teampacks.js';
 
 export interface DoctorDeps {
@@ -67,7 +68,11 @@ export async function runDoctor(config: Config, deps: DoctorDeps): Promise<Check
   const commandEnv = environment('command_env', config.commandEnv, config, deps, lines);
   const sessionEnv = environment('session_env', config.sessionEnv, config, deps, lines);
 
-  if (commandEnv) lines.push(await program('git', commandEnv, 'the PATH that command_env passes on', 'Install git, and list PATH under command_env with the folder of git in it.', deps));
+  if (commandEnv) {
+    const git = await program('git', commandEnv, 'the PATH that command_env passes on', 'Install git, and list PATH under command_env with the folder of git in it.', deps);
+    lines.push(git);
+    if (git.passed && sessionEnv) lines.push(await commitIdentity(config, sessionEnv, deps));
+  }
   // The forge adapter starts gh with the runtime's own PATH.
   const ownPath = { PATH: deps.environment.PATH ?? '' };
   const gh = await program('gh', ownPath, "the runtime's own PATH", 'Install the GitHub command-line tool, gh, where the runtime finds it.', deps);
@@ -494,6 +499,20 @@ function environment(setting: EnvSetting, names: readonly string[], config: Conf
 async function program(name: string, env: Record<string, string>, where: string, remedy: string, deps: DoctorDeps): Promise<CheckLine> {
   const found = await deps.executor.run({ command: { shell: `command -v ${name}` }, cwd: '/', env, timeoutMs: CHECK_TIMEOUT_MS });
   return found.exitCode === 0 ? pass('Tools', `${name}: ${found.stdout.trim()}`) : fail('Tools', `${name} is not on ${where}`, remedy);
+}
+
+/**
+ * The name and email the agents' commits carry. Without them every commit in a session fails, and
+ * the job parks at the push with its work uncommitted, after every session has been paid for.
+ */
+async function commitIdentity(config: Config, sessionEnv: Record<string, string>, deps: DoctorDeps): Promise<CheckLine> {
+  const identity = await gitIdentity(deps.executor, sessionEnv);
+  if (identity !== null) return pass('Tools', `git commits as ${identity}`);
+  return fail(
+    'Tools',
+    'git has no user.name and user.email for the commits the agents make',
+    `As ${config.runtimeUser}, set them: ${identityLines(config.forge.coder, `<id>+${config.forge.coder}@users.noreply.github.com`)}. The id is the coder account's number: gh api users/${config.forge.coder} --jq .id. Setup offers this when it is run again.`,
+  );
 }
 
 /** gh is there; whether it is new enough for the adapters' `gh api --paginate --slurp`. */

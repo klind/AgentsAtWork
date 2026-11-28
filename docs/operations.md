@@ -187,7 +187,8 @@ exits 1 with the reason when it cannot start as configured, and 2 on wrong usage
 background mode: under systemd or another service manager, run the same command with `--config`.
 
 `doctor` checks the runtime root, the STOP file, the database and its pending migrations, the teampack,
-the environment lists, `git` and `gh`, each agent tool the teampack uses (there and logged in), both
+the environment lists, `git` and the name and email it puts on the agents' commits (read from the
+account's own git config with the `HOME` that `session_env` passes on), `gh`, each agent tool the teampack uses (there and logged in), both
 tokens and their accounts, and for each repository: reachable, writable by both tokens, a valid
 `.agentsatwork.yml` naming a known stack, whether the slow-suite check is on and which step it
 times, the required checks, how the base branch takes a merge, the auto-merge label, and Docker
@@ -333,7 +334,9 @@ with a runtime listening at that address. Vite serves the pages with live reload
 JSON calls on to the runtime. There is no default address: the runtime's is its `dashboard.bind`.
 
 The page at `/dashboard` lists every job with its state, spend, turns, and what it waits on, and
-refreshes every two seconds. Above the list are the counts of jobs that need a person, are in
+refreshes every two seconds. A state's dot is red when the job needs a person, yellow when it waits
+on someone else, and green once merged; while the runtime is at work on the job (a session, a gate,
+or waiting on CI) a turning ring takes the dot's place. Above the list are the counts of jobs that need a person, are in
 progress, and have merged, and what every job has spent. Its buttons:
 
 - **Approve** and **Decline** on a job in `AwaitingApproval`. Approve opens the pull request;

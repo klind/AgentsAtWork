@@ -77,7 +77,7 @@ const forge = (token: string): ForgeAdapter => {
     approvePullRequest: unused,
     failedCheckLog: unused,
     requiredChecks: () => answer(host.required),
-    identity: async () => ({ login: await answer(token === 'reviewer-token' ? host.reviewerLogin : host.login) }),
+    identity: async () => ({ login: await answer(token === 'reviewer-token' ? host.reviewerLogin : host.login), id: 1 }),
     repository: () => answer(token === 'reviewer-token' ? host.reviewerFacts : host.facts),
     admitted: async () => {
       await answer(token === 'reviewer-token' ? host.reviewerAdmitted : host.admitted);
@@ -136,8 +136,9 @@ const deps = (changes: Partial<DoctorDeps> = {}): DoctorDeps => ({
   harnesses: { 'claude-code': harness },
   stacks: { node: nodeStack },
   forge,
-  // git and gh stand in as programs every machine has: the check is `command -v`.
-  environment: { PATH: process.env.PATH, HOME: '/home/op' },
+  // git and gh stand in as programs every machine has: the check is `command -v`. The home folder
+  // holds a git config with the name and email of the commits.
+  environment: { PATH: process.env.PATH, HOME: join(root, 'home') },
   ...changes,
 });
 
@@ -162,6 +163,8 @@ beforeEach(() => {
   loginWorks = true;
   mkdirSync(join(root, 'people', 'dana@acme.example', 'claude-code'), { recursive: true });
   writeFileSync(join(root, 'people', 'dana@acme.example', 'claude-code', 'login'), '');
+  mkdirSync(join(root, 'home'));
+  writeFileSync(join(root, 'home', '.gitconfig'), '[user]\n\tname = coder-bot\n\temail = 1+coder-bot@users.noreply.github.com\n');
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -319,6 +322,7 @@ describe('doctor', () => {
       'command_env: PATH, all set',
       'session_env: PATH, HOME, all set',
       expect.stringMatching(/^git: \//),
+      'git commits as coder-bot <1+coder-bot@users.noreply.github.com>',
       expect.stringMatching(/^gh: gh version /),
       'claude-code: claude 2.1.289',
       'Dana@acme.example: claude-code: logged in (oauth_token)',
@@ -335,6 +339,19 @@ describe('doctor', () => {
     ]);
     expect(tokens).toEqual(['coder-token', 'reviewer-token']);
     expect(existsSync(join(root, 'state'))).toBe(false);
+  });
+
+  it('fails when git has no name and email for the commits, naming the coder and its private address', async () => {
+    rmSync(join(root, 'home', '.gitconfig'));
+    expect(failures(await runDoctor(config(), deps()))).toEqual([
+      {
+        area: 'Tools',
+        passed: false,
+        found: 'git has no user.name and user.email for the commits the agents make',
+        remedy:
+          'As agentsatwork, set them: git config --global user.name "coder-bot" && git config --global user.email "<id>+coder-bot@users.noreply.github.com". The id is the coder account\'s number: gh api users/coder-bot --jq .id. Setup offers this when it is run again.',
+      },
+    ]);
   });
 
   it("checks each person's login to each tool the teampack uses, and says when the list is empty", async () => {

@@ -20,6 +20,7 @@ import { REPO_CONFIG_FILE } from '../repo/repo-config.js';
 import { ProposalError, proposeRepoConfig } from './repo-config.js';
 import { Screen, type ScreenOptions } from './screen.js';
 import { GH_UPGRADE, ghVersionProblem } from '../gh-version.js';
+import { gitIdentity, identityLines, noreplyAddress } from '../git-identity.js';
 import { UNIT, journalLine } from '../logs.js';
 
 /** Setup stops here. The message says what to do; running setup again picks up at this step. */
@@ -242,13 +243,7 @@ async function programs(draft: Draft, teampack: Teampack, deps: Run): Promise<vo
     }
   }
 
-  let env: Record<string, string>;
-  try {
-    env = listedEnvironment('session_env', (draft.get('session_env') as string[] | undefined) ?? [], draft.file, deps.environment);
-  } catch (error) {
-    if (error instanceof ListedEnvError) throw new SetupStop(`${error.message}\nSet it where setup is started, or take it off session_env.`);
-    throw error;
-  }
+  const env = sessionEnv(draft, deps);
   const tools: string[] = [];
   let headed = false;
   for (const id of harnessesUsed(teampack)) {
@@ -508,7 +503,45 @@ async function githubAccount(who: 'coder' | 'reviewer', draft: Draft, repo: stri
     token = undefined;
   }
   ok(deps, who, `the token of ${login}, with write access to ${repo}`);
+  if (who === 'coder') await commitIdentity(draft, deps.forge(token), deps);
   return token;
+}
+
+/**
+ * Part of step 6: the name and email on the agents' commits, in this account's own git config,
+ * where the sessions' git finds them. The coder account and its GitHub private address are offered,
+ * so GitHub links the commits to the account that pushes them, and no real address is written into
+ * a repository's history (decided by Kristian, 2026-11-28).
+ */
+async function commitIdentity(draft: Draft, coder: ForgeAdapter, deps: Run): Promise<void> {
+  const env = sessionEnv(draft, deps);
+  let identity = await gitIdentity(deps.executor, env);
+  if (identity === null) {
+    const { login, id } = await coder.identity();
+    deps.io.out('\n');
+    deps.ui.explain(
+      `The agents' commits need a name and an email, which git keeps in ${deps.user}'s own git config. Without them every commit fails and a job stops at the push. We recommend the coder account with its GitHub private address: GitHub then links the commits to ${login}, and no real address goes into the history.`,
+    );
+    const name = await deps.ui.ask('Name on the commits', login);
+    const email = await deps.ui.ask('Email on the commits', noreplyAddress(login, id));
+    for (const [key, value] of [['user.name', name], ['user.email', email]] as const) {
+      const set = await deps.executor.run({ command: { argv: ['git', 'config', '--global', key, value] }, cwd: '/', env, timeoutMs: 30_000 });
+      if (set.exitCode !== 0) throw new SetupStop(`git config --global ${key} failed: ${set.stderr.trim() || `exit code ${set.exitCode}`}`);
+    }
+    identity = await gitIdentity(deps.executor, env);
+    if (identity === null) throw new SetupStop(`git still has no name and email with the HOME that session_env passes on. Set them as ${deps.user}: ${identityLines(name, email)}, and run setup again.`);
+  }
+  ok(deps, 'commits', `git commits as ${identity}`);
+}
+
+/** The environment a session gets, as the draft's session_env lists it. */
+function sessionEnv(draft: Draft, deps: Run): Record<string, string> {
+  try {
+    return listedEnvironment('session_env', (draft.get('session_env') as string[] | undefined) ?? [], draft.file, deps.environment);
+  } catch (error) {
+    if (error instanceof ListedEnvError) throw new SetupStop(`${error.message}\nSet it where setup is started, or take it off session_env.`);
+    throw error;
+  }
 }
 
 /** GitHub's new fine-grained token page, filled in by its template parameters (since 2025-08-26). */

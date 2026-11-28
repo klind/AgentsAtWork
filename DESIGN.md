@@ -2028,6 +2028,18 @@ runtime, the daily look at the logins, the People page, and `docs/getting-starte
     old key `pack:` is not read, with no fallback: a config that still has it fails to load,
     naming `pack` as an unknown setting and `teampack` as missing. Renamed on 2026-11-28 while
     the only install was Kristian's trial server.
+24. (2026-11-28, from the trial) The agents' commits carry a name and email from the runtime
+    account's own git config, which `setup` writes in step 6 once the coder's token holds, and
+    `doctor` checks on every run with `git -c user.useConfigOnly=true var GIT_COMMITTER_IDENT`
+    in the environment a session gets. Setup offers the coder account and its GitHub private
+    address, `<id>+<login>@users.noreply.github.com`, taken with Enter, so GitHub links the commits
+    to the account that pushes them and no real address goes into a repository's history. The
+    trial showed the gap: the server's account had no git identity, every commit in issue 37's
+    sessions failed with "Author identity unknown", and after review and approval the job
+    parked at the push with its work staged and uncommitted. Decided by Kristian. The
+    alternative was a setting in `agentsatwork.yaml` the runtime passes to every git command and
+    session, turned down because the account's git config would still answer for any git command
+    the runtime does not start, giving the identity two sources.
 
 ### doctor
 
@@ -2048,6 +2060,7 @@ Checks, each owned by the component that knows the answer:
 | Storage | Database opens and migrates; SQLite file is on a local disk | runtime |
 | Teampack | `teampack.yaml` valid, every role has an agent file, every mapped role and listed skill exists | runtime |
 | Tracker | Each repository has issues turned on, and the coder may comment on issues and change their assignees (not checked yet) | tracker adapter |
+| Tools | git on the PATH `command_env` passes on, the name and email git puts on the agents' commits (setup decision 24), gh on the runtime's PATH and new enough | runtime |
 | Runtime | Runtime root writable, disk space, STOP file absent, dashboard bind address and token consistent | runtime |
 | Notifications | Webhook URL set and accepts a test post (only with `--notify`) | runtime |
 
