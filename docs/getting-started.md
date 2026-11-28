@@ -202,8 +202,11 @@ Setup runs every check of `agentsatwork doctor` and stops at any that fails, wit
 
 ## 12. The service
 
-Setup writes `agentsatwork.service` into the account's home folder and prints the lines for a person
-who may use `sudo`:
+Your setup is almost complete. One last thing: the runtime runs as a service, so it starts when the
+server starts and starts again if it stops. Setup writes `agentsatwork.service` into the account's
+home folder. Installing it needs root, which the runtime's account does not have on purpose, so a
+user with root access (root, or an account that may use `sudo`) runs these lines in another
+terminal, for example a second SSH session to the server, while setup waits:
 
 ```sh
 sudo cp ~agentsatwork/agentsatwork.service /etc/systemd/system/agentsatwork.service
@@ -211,7 +214,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now agentsatwork
 ```
 
-Press Enter in setup once they ran. Setup checks that the service runs and the dashboard answers.
+Then press Enter in setup. Setup checks that the service runs and the dashboard answers.
 The runtime's log is `journalctl -u agentsatwork`.
 
 ## The dashboard

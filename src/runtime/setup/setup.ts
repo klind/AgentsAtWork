@@ -658,9 +658,15 @@ async function service(config: Config, deps: Run): Promise<void> {
     const unit = join(deps.home, `${UNIT}.service`);
     writeFileSync(unit, unitFile(config, deps));
     deps.ui.heading(12, STEPS, 'The service');
-    deps.ui.explain(`The service file is in ${unit}. A person who may use sudo runs:`);
+    deps.ui.explain(
+      [
+        'Your setup is almost complete. One last thing: the runtime runs as a service, so it starts when the server starts and starts again if it stops.',
+        '',
+        `Setup wrote the service file to ${unit}. Installing it needs root, which this account does not have on purpose. A user with root access (root, or an account that may use sudo) runs the following commands in another terminal, for example a second SSH session to this server:`,
+      ].join('\n'),
+    );
     deps.ui.say([`  sudo cp ${unit} /etc/systemd/system/${UNIT}.service`, '  sudo systemctl daemon-reload', `  sudo systemctl enable --now ${UNIT}`, ''].join('\n'));
-    await deps.io.ask('   Press Enter once they ran. ');
+    await deps.io.ask('   Press Enter here once they have run, and setup checks that the service runs. ');
     if (!(await active())) throw new SetupStop(`The service does not run. Its log says why: journalctl -u ${UNIT} -n 50\nRun setup again once it runs.`);
   }
   if (!(await deps.healthy(`${url}/healthz`))) throw new SetupStop(`The service runs, and the dashboard does not answer at ${url}. Its log says why: journalctl -u ${UNIT} -n 50`);

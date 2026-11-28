@@ -68,9 +68,9 @@ export async function addPerson(email: string, config: Config, deps: AddDeps): P
 
   if (!listed) {
     writePerson(config.file, person);
-    io.out(`\nAdded ${person.email} to the people list in ${config.file}.\n`);
+    io.out(`\n   Added ${person.email} to the people list in ${config.file}.\n`);
   }
-  io.out(`${person.email} can open issues assigned to @${config.forge.coder}; their jobs run on their own logins.\n`);
+  io.out(`   ${person.email} can open issues assigned to @${config.forge.coder}; their jobs run on their own logins.\n`);
 }
 
 /** Ask for the person's GitHub username, which their issues name as the author. */

@@ -85,7 +85,7 @@ const deps = (changes: Partial<SetupDeps> = {}): SetupDeps => ({
     out: (text) => (printed += text),
     ask: async (question) => {
       printed += question;
-      if (question.trimStart().startsWith('Press Enter once they ran')) active = true;
+      if (question.trimStart().startsWith('Press Enter here once they have run')) active = true;
       return answers.shift() ?? '';
     },
     askHidden: async (question) => {
