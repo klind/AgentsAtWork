@@ -32,7 +32,7 @@ export function StageBar({ job, ledger }: { job: Pick<Job, 'state' | 'approvalRe
               <span aria-hidden className={cn('h-0.5 flex-1', index === 0 ? 'invisible' : reached ? 'bg-primary' : 'bg-border')} />
               <span aria-hidden className="relative flex size-2.5 shrink-0">
                 {/* The dot the job works at pulses, like the spinner on its row. */}
-                {current && how === 'working' && <span className="absolute inset-0 animate-ping rounded-full bg-primary opacity-60" />}
+                {current && how === 'working' && <span className="absolute -inset-1.5 animate-ping rounded-full bg-primary opacity-80" />}
                 <span className={cn('relative size-2.5 rounded-full', dot)} />
               </span>
               <span aria-hidden className={cn('h-0.5 flex-1', index === stages.length - 1 ? 'invisible' : index < at ? 'bg-primary' : 'bg-border')} />
