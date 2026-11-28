@@ -186,10 +186,13 @@ describe('agentsatwork setup', () => {
   });
 
   it('asks for a new token when one is of another account, and stops without asking when a token waits for its organization', async () => {
-    answers = [...START, 'acme/api', 'coder-bot', 'y'];
+    answers = [...START, 'acme/api', 'coder-bot'];
     hidden = ['reviewer-token', 'coder-token'];
     host.admitted = false;
     await expect(setup()).rejects.toBeInstanceOf(SetupStop);
+    // The new token is asked for hidden at once, with no visible question a token could be pasted into.
+    expect(printed).not.toContain('Paste a new');
+    expect(printed.match(/Paste the coder's token here, or press Enter to stop \(it is not shown\): /g)).toHaveLength(2);
     expect(printed).toContain('FAIL  Identities  coder: the token is of reviewer-bot, and the coder is coder-bot');
     expect(printed).toContain("the coder's token reads only what anyone may read");
     expect(printed).toContain('Pending requests');

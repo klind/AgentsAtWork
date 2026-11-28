@@ -483,7 +483,7 @@ async function githubAccount(who: 'coder' | 'reviewer', draft: Draft, repo: stri
           .map(([name, level]) => `  ${PERMISSION_NAMES[name as keyof typeof PERMISSION_NAMES]}: ${level === 'write' ? 'Read and write' : 'Read-only'}`)
           .join('\n')}`,
       );
-      token = (await io.askHidden(`   Paste the ${who}'s token (it is not shown): `)).trim();
+      token = (await io.askHidden(`   Paste the ${who}'s token here, or press Enter to stop (it is not shown): `)).trim();
       if (token === '') throw new SetupStop(`No token was given. Run setup again once the ${who}'s token is made.`);
       setSecret(secrets, variable, token);
     }
@@ -491,8 +491,8 @@ async function githubAccount(who: 'coder' | 'reviewer', draft: Draft, repo: stri
     if (problem === null) break;
     io.out(render([problem.line]));
     if (!problem.newToken) throw new SetupStop('Run setup again once that is done.');
-    const again = (await deps.ui.ask(`Paste a new ${who} token now? [Y/n]`)).toLowerCase();
-    if (again.startsWith('n')) throw new SetupStop(`Run setup again once the ${who}'s token is right.`);
+    // Straight to the hidden prompt: a visible yes-or-no question here had a token pasted into it,
+    // which printed the token on the screen.
     token = undefined;
   }
   ok(deps, who, `the token of ${login}, with write access to ${repo}`);

@@ -377,7 +377,8 @@ async function askHiddenInTerminal(question: string): Promise<string> {
         for (const char of chunk) {
           if (char === '\r' || char === '\n') {
             input.off('data', onData);
-            resolve(typed);
+            // A terminal in bracketed paste mode wraps a paste in ESC[200~ and ESC[201~.
+            resolve(typed.replace(/\u001b\[20[01]~/g, ''));
             return;
           }
           if (char === '\u0003') {
