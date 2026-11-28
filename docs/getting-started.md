@@ -112,9 +112,19 @@ later makes the pack your team's own: standards, a golden sample, reviewers. See
 ## 4. Programs
 
 Setup checks for Node 24, git, `gh`, and the agent tool the pack's roles use, as the runtime's
-account finds them on the `PATH` the sessions get. Every missing one is named in one stop, with a
-link to its own install page, such as [Claude Code's](https://code.claude.com/docs/en/setup).
-Install agent tools as the runtime's account, not as root, so they are its own and on its `PATH`.
+account finds them on the `PATH` the sessions get. When Claude Code or Codex is missing, setup
+offers to install it there and then, as the runtime's account and without `sudo`, with the tool's
+own installer; Enter says yes:
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash   # Claude Code
+npm install -g @openai/codex                     # Codex
+```
+
+Both put the program in `~/.local/bin`, beside the `agentsatwork` command. Every program still
+missing (OpenCode, or a tool whose install you declined) is named in one stop, with a link to its
+own install page, such as [OpenCode's](https://opencode.ai/docs/). Install agent tools as the
+runtime's account, not as root, so they are its own and on its `PATH`.
 You do not sign in to the agent tool as that account: every job runs on a person's own login, added
 in step 10.
 

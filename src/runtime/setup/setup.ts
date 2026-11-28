@@ -61,6 +61,19 @@ const INSTALL_PAGES: Record<string, string> = {
 };
 
 /**
+ * The line that installs each agent tool setup offers to install (decision 21): run as the runtime's
+ * account, with no sudo, each putting the program in ~/.local/bin, from the tool's own instructions
+ * as checked on 2026-11-28. Codex is installed with npm, whose prefix getting-started sets to
+ * ~/.local, since the page does not say where its curl installer puts it. OpenCode has none: the
+ * adapter was built against OpenCode 1, whose npm package needs an install script that npm may
+ * refuse, and its curl installer puts it outside ~/.local/bin, so it keeps its link.
+ */
+const INSTALL_LINES: Record<string, string> = {
+  'claude-code': 'curl -fsSL https://claude.ai/install.sh | bash',
+  codex: 'npm install -g @openai/codex',
+};
+
+/**
  * Where the models of each agent tool are listed, for the tools setup suggests no model for
  * (decision 19): which models work depends on the team's plan or provider and changes often.
  */
@@ -196,10 +209,11 @@ async function account(draft: Draft, deps: Run): Promise<void> {
 }
 
 /**
- * Step 4, the programs setup and the runtime need (decisions 15 and 19): Node, git, gh, and each
- * agent tool the pack's roles use, as a session would find it. Every missing one is named with its
- * install page in one stop. The pack is read as it stands on every run, so a pack moved to another
- * tool later is checked too.
+ * Step 4, the programs setup and the runtime need (decisions 15, 19, and 21): Node, git, gh, and
+ * each agent tool the pack's roles use, as a session would find it. A missing agent tool with an
+ * install line is offered to be installed there and then, as this account; every program still
+ * missing is named with its install page in one stop. The pack is read as it stands on every run, so
+ * a pack moved to another tool later is checked too.
  */
 async function programs(draft: Draft, pack: Pack, deps: Run): Promise<void> {
   const missing: string[] = [];
@@ -218,6 +232,7 @@ async function programs(draft: Draft, pack: Pack, deps: Run): Promise<void> {
     throw error;
   }
   const tools: string[] = [];
+  let headed = false;
   for (const id of harnessesUsed(pack)) {
     const roles = Object.entries(pack.roles)
       .filter(([, role]) => role.harness === id)
@@ -228,13 +243,53 @@ async function programs(draft: Draft, pack: Pack, deps: Run): Promise<void> {
       missing.push(`The pack's roles use the agent tool ${id}, and this version has no such harness adapter. Use one of ${Object.keys(deps.harnesses).join(', ')} in ${pack.file}.`);
       continue;
     }
-    const [program] = await harness.check({ executor: deps.executor, env, cwd: draft.dir });
-    if (program?.passed) tools.push(program.found);
-    else missing.push(`${program?.found ?? `${id} did not answer`}. ${uses}. Install it: ${INSTALL_PAGES[id] ?? 'see its own documentation'}`);
+    const check = async () => (await harness.check({ executor: deps.executor, env, cwd: draft.dir }))[0];
+    const program = await check();
+    if (program?.passed) {
+      tools.push(program.found);
+      continue;
+    }
+    const notFound = `${program?.found ?? `${id} did not answer`}. ${uses}.`;
+    const line = INSTALL_LINES[id];
+    if (line === undefined) {
+      missing.push(`${notFound} Install it: ${INSTALL_PAGES[id] ?? 'see its own documentation'}`);
+      continue;
+    }
+    if (!headed) deps.ui.heading(4, STEPS, 'Programs');
+    headed = true;
+    deps.ui.say(notFound);
+    if (!(await yes(`Install ${id} now, with its own installer, as ${deps.user}?`, deps))) {
+      deps.io.out('\n');
+      missing.push(`${notFound} Install it: ${INSTALL_PAGES[id]}`);
+      continue;
+    }
+    deps.ui.say(`\n  ${line}\n`);
+    const exit = await deps.io.runInTerminal(['bash', '-c', line], deps.home, env);
+    deps.io.out('\n');
+    if (exit !== 0) {
+      missing.push(`The installer of ${id} ended with exit code ${exit}. ${uses}. Install it by hand: ${INSTALL_PAGES[id]}`);
+      continue;
+    }
+    const installed = await check();
+    if (installed?.passed) tools.push(installed.found);
+    else {
+      missing.push(
+        `${id} was installed, but ${installed?.found ?? `${id} did not answer`}. The installer puts it in ${join(deps.home, '.local', 'bin')}, which must be on the PATH setup is started with, since session_env passes that PATH on. Log in to ${deps.user} again, which adds that folder once it exists, and run setup again.`,
+      );
+    }
   }
   if (missing.length > 0) throw new SetupStop(`${missing.join('\n')}\nRun setup again once ${missing.length === 1 ? 'it is' : 'they are'} installed.`);
   ok(deps, 'programs', `Node ${deps.nodeVersion}, git, gh`);
   for (const found of tools) ok(deps, 'agent tool', found);
+}
+
+/** A yes or no, yes on Enter, asked again on any other answer. */
+async function yes(question: string, deps: Run): Promise<boolean> {
+  for (;;) {
+    const answer = (await deps.ui.ask(`${question} (y/n)`, 'y')).toLowerCase();
+    if (answer === 'y' || answer === 'yes') return true;
+    if (answer === 'n' || answer === 'no') return false;
+  }
 }
 
 /** Step 2, where things live, and the settings with a working value, written once and edited by hand later. */

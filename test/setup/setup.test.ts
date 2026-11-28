@@ -261,12 +261,37 @@ describe('agentsatwork setup', () => {
     expect(printed).toContain(' ✓ pack              example version 1, 3 roles\n');
   });
 
-  it('names every missing program in one stop, the agent tool among them', async () => {
-    answers = [...START];
+  it('offers to install a missing agent tool with its own installer, as the account, and checks it again', async () => {
+    let installed = false;
+    let ran: readonly string[] = [];
+    const missingClaude: HarnessAdapter = {
+      ...claude,
+      check: async () => [installed ? pass('Harness', 'claude-code: claude 2.1.325') : fail('Harness', 'claude-code: the claude program is not on the PATH that session_env passes on', 'Install it.')],
+    };
+    const base = deps({ harnesses: { 'claude-code': missingClaude } });
+    const install = (works: boolean) => ({ ...base, io: { ...base.io, runInTerminal: async (argv: readonly string[]) => ((ran = argv), (installed = works), 0) } });
+
+    // An answer that is neither yes nor no is asked again; Enter is yes.
+    answers = [...START, 'maybe', ''];
+    await expect(runSetup(file(), install(true))).rejects.toBeInstanceOf(SetupStop);
+    expect(ran).toEqual(['bash', '-c', 'curl -fsSL https://claude.ai/install.sh | bash']);
+    expect(printed).toContain(' Step 4 of 12 · Programs');
+    expect(printed.match(/Install claude-code now, with its own installer, as agentsatwork\? \(y\/n\) \[y\]: /g)).toHaveLength(2);
+    expect(printed).toContain(' ✓ agent tool        claude-code: claude 2.1.325\n');
+
+    // An installer that ends well, with the program still not found, says where it went.
+    installed = false;
+    answers = [''];
+    await expect(runSetup(file(), install(false))).rejects.toThrow(`claude-code was installed, but claude-code: the claude program is not on the PATH that session_env passes on. The installer puts it in ${join(dir, 'home', '.local', 'bin')}`);
+  });
+
+  it('names every missing program in one stop, the agent tool among them, when its install is declined', async () => {
+    answers = [...START, 'n'];
     const bare = { ...executor, run: (request: Parameters<Executor['run']>[0], signal?: AbortSignal) => ('shell' in request.command && request.command.shell === 'command -v gh' ? Promise.resolve(result(1)) : executor.run(request, signal)) };
     const stop = setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } });
     await expect(stop).rejects.toThrow('Node 22.22.1 is too old');
     expect(printed).not.toContain(' ✓ programs');
+    answers = ['no'];
     await expect(setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } })).rejects.toThrow(
       /gh is not installed[\s\S]*claude-code: the claude-code program is not on the PATH[\s\S]*The engineer, reviewer, test-engineer roles use it[\s\S]*Run setup again once they are installed\./,
     );
