@@ -130,10 +130,13 @@ in step 10.
 
 ## 5. The playground
 
-The first jobs run on a copy of one of your own repositories, so the original is never touched.
-GitHub does not fork into the owner's own organization, and forking a private repository depends on
-the organization's policy, so the copy is often a new repository with the code pushed into it. In
-the copy:
+The first jobs run in one GitHub repository of your choice, the playground. Any repository works,
+and while `dry_run` is on nothing is pushed or opened in it.
+
+We recommend a copy of one of your own repositories: the agents work on code like yours, and the
+original is never touched. GitHub does not fork into the owner's own organization, and forking a
+private repository depends on the organization's policy, so a copy is often a new repository with
+the code pushed into it. In the playground:
 
 - turn on GitHub Actions (it is off on a fork) and add the secrets its CI uses;
 - give the coder and the reviewer accounts the Write role;
@@ -141,7 +144,7 @@ the copy:
 - turn on "Allow auto-merge" in the settings;
 - create the label `auto-merge` (`gh label create auto-merge --repo <owner/name>`).
 
-Setup asks for the copy's `owner/name` and checks each of these with `doctor`'s own checks, naming
+Setup asks for the playground's `owner/name` and checks each of these with `doctor`'s own checks, naming
 what is missing.
 
 ## 6 and 7. The coder and the reviewer

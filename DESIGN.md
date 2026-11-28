@@ -1839,7 +1839,9 @@ runtime, the daily look at the logins, the People page, and `docs/getting-starte
    template kept in this repository (changed in the same commit as any new required key), the
    sample made a GitHub template, a fresh template repository, and offering the person's own
    repository or a template (two paths to keep green; a template can come later if first-day
-   failures show the need).
+   failures show the need). Reworded by Kristian on 2026-11-28, after the trial: the person
+   chooses any repository, and `setup` recommends a copy rather than asking for one, saying that
+   nothing is pushed or opened in it while `dry_run` is on.
 10. (2026-11-25) The runtime runs as a systemd system unit. At the end `setup` writes
     `agentsatwork.service` (with `User=agentsatwork` and `agentsatwork start --config <path>`) into
     the account's folder, prints the sudo lines that copy it into `/etc/systemd/system`, enable it,

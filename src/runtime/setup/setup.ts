@@ -410,13 +410,22 @@ function setRoles(file: string, tool: string, models: Record<string, string>): v
   writeFileSync(file, doc.toString());
 }
 
-/** Step 5, the playground (decision 9): one of the company's own repositories, a copy so the original is never touched. */
+/**
+ * Step 5, the playground (decision 9): any repository the person chooses, with a copy of one of
+ * their own recommended, so the original is never touched.
+ */
 async function playground(draft: Draft, deps: Run): Promise<string> {
   const listed = draft.get('repos');
   if (!Array.isArray(listed) || listed.length === 0) {
     deps.ui.heading(5, STEPS, 'The playground');
     deps.ui.explain(
-      "The first jobs run in a playground: a copy of one of your own repositories, so the original is never touched. GitHub does not fork into the owner's own organization, and forking a private repository depends on the organization's policy, so it is often a new repository with the code pushed into it. Its CI must run there: turn on GitHub Actions (off on a fork) and add the secrets the CI uses.",
+      [
+        'The first jobs run in one GitHub repository of your choice, the playground. Any repository works, and while dry_run is on nothing is pushed or opened in it.',
+        '',
+        "We recommend a copy of one of your own repositories: the agents work on code like yours, and the original is never touched. GitHub does not fork into the owner's own organization, and forking a private repository depends on the organization's policy, so a copy is often a new repository with the code pushed into it.",
+        '',
+        'Later steps check that the coder and reviewer accounts can reach it and that its settings hold: GitHub Actions on (off on a fork) with the secrets its CI uses, a ruleset with required checks, and auto-merge.',
+      ].join('\n'),
     );
     const repo = await deps.ui.ask('The playground repository (owner/name)');
     if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new SetupStop(`"${repo}" is not owner/name.`);
