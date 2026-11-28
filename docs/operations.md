@@ -333,7 +333,9 @@ To work on the dashboard, run `AGENTSATWORK_URL=http://127.0.0.1:5199 npm run de
 with a runtime listening at that address. Vite serves the pages with live reload and passes the
 JSON calls on to the runtime. There is no default address: the runtime's is its `dashboard.bind`.
 
-The page at `/dashboard` lists every job with its state, spend, turns, and what it waits on, and
+The page at `/dashboard` lists every job by its issue's title, with its issue number and job name
+under it, and its state, spend, turns, and what it waits on. A job from before titles were kept
+(migration `0025_job_title`) shows its name instead. The list
 refreshes every two seconds. A state's dot is red when the job needs a person, yellow when it waits
 on someone else, and green once merged; while the runtime is at work on the job (a session, a gate,
 or waiting on CI) a turning ring takes the dot's place. A dry-run job ends waiting on CI for a pull

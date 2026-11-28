@@ -22,6 +22,8 @@ export interface Job {
   branch: string | null;
   issueNumber: number | null;
   person: string | null;
+  /** The issue's title. Null for a job from before titles were kept. */
+  title: string | null;
   createdAt: string;
   updatedAt: string;
   endedAt: string | null;

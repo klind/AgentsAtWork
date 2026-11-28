@@ -32,6 +32,8 @@ export interface NewJob {
    * only for a job that runs no session, as the dev endpoint and the tests make.
    */
   person?: string;
+  /** The spec's title, shown on the dashboard. Left out only for a job with no spec, as the dev endpoint and the tests make. */
+  title?: string;
 }
 
 export interface Job extends JobSnapshot {
@@ -60,6 +62,8 @@ export interface Job extends JobSnapshot {
   issueSynced: State | null;
   /** The email, in lower case, of the person whose agent logins run the job. Null when it names none. */
   person: string | null;
+  /** The spec's title, the issue's for a job from an issue. Null for a job from before titles were kept. */
+  title: string | null;
   /**
    * The teampack commit the job runs under, kept to its end (DESIGN.md section 14, item 11, decision
    * (d)). Null while the teampack is a plain folder, and for a job that started while it was one.
@@ -461,6 +465,7 @@ export class JobStore {
           issue_number: input.issueNumber ?? null,
           issue_synced: null,
           person: input.person?.toLowerCase() ?? null,
+          title: input.title ?? null,
           // The runtime that made the job holds it from the start.
           runner_id: this.runnerId,
           lease_until: this.leaseUntil(),
@@ -1432,6 +1437,7 @@ function toJob(row: Selectable<JobsTable>): Job {
     issueNumber: row.issue_number,
     issueSynced: row.issue_synced as State | null,
     person: row.person,
+    title: row.title,
     teampackCommit: row.teampack_commit,
     version: row.version,
     createdAt: row.created_at,

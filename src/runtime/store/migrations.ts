@@ -384,6 +384,14 @@ const migrations = (dialect: Dialect): Record<string, Migration> => ({
         .execute();
     },
   },
+  '0025_job_title': {
+    async up(db: Kysely<unknown>): Promise<void> {
+      // The spec's title, the issue's title for a job from an issue (decided by Kristian,
+      // 2026-11-28), shown on the dashboard in place of the job's name. In the database, so every
+      // runtime on it can show it, not only the one holding the spec file. Null for a job from before.
+      await db.schema.alterTable('jobs').addColumn('title', 'text').execute();
+    },
+  },
 });
 
 export const migrationProvider = (dialect: Dialect): MigrationProvider => ({

@@ -10,6 +10,7 @@ import { usePoll } from '@/hooks/use-poll';
 import type { JobList, ListedJob } from '@/lib/api';
 import { ago, clock, money, plural, time } from '@/lib/format';
 import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
+import { cn } from 'cn';
 
 /** Why a job is shown as waiting: its reason, or the findings of a merged job that wait for a decision. */
 function why(job: ListedJob): string | null {
@@ -73,11 +74,15 @@ export function JobsPage() {
             <TableBody>
               {jobs.map((job) => (
                 <TableRow key={job.id}>
-                  <TableCell className="pl-6">
-                    <Link to={`/jobs/${encodeURIComponent(job.id)}`} className="font-mono text-xs font-medium text-primary hover:underline">
-                      {job.name}
+                  <TableCell className="max-w-72 pl-6 whitespace-normal">
+                    {/* The issue's title; a job from before titles were kept has only its name. */}
+                    <Link to={`/jobs/${encodeURIComponent(job.id)}`} className={cn('font-medium text-primary hover:underline', job.title === null && 'font-mono text-xs')}>
+                      {job.title ?? job.name}
                     </Link>
-                    <div className="text-xs text-muted-foreground">{job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'} · {job.flow}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'} · {job.flow}
+                      {job.title !== null && <span className="font-mono"> · {job.name}</span>}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <StateBadge state={job.state} dryRunEnded={job.dryRunEnded} />

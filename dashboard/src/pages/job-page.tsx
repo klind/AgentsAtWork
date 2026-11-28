@@ -17,6 +17,7 @@ import { jobPath, type JobDetail } from '@/lib/api';
 import { ago, clock, money, plural, time, tokens, webUrl } from '@/lib/format';
 import { lastExplanation } from '@/lib/ledger';
 import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
+import { cn } from 'cn';
 
 type Tab = 'timeline' | 'review' | 'sessions';
 
@@ -35,7 +36,7 @@ export function JobPage() {
   const tabs = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (data) document.title = `${data.job.name} · AgentsAtWork`;
+    if (data) document.title = `${data.job.title ?? data.job.name} · AgentsAtWork`;
   }, [data]);
 
   // The review opens on the newest round, or on the code now before any round.
@@ -83,8 +84,11 @@ export function JobPage() {
         <div className="flex flex-wrap items-start gap-4">
           <div className="min-w-0 flex-1">
             <h1 className="flex flex-wrap items-baseline gap-x-3 text-xl font-semibold">
-              <span className="font-mono">{job.name}</span>
-              <span className="text-base font-normal text-muted-foreground">{job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'}</span>
+              <span className={cn(job.title === null && 'font-mono')}>{job.title ?? job.name}</span>
+              <span className="text-base font-normal text-muted-foreground">
+                {job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'}
+                {job.title !== null && <span className="font-mono"> · {job.name}</span>}
+              </span>
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <StateBadge state={job.state} dryRunEnded={job.dryRunEnded} />

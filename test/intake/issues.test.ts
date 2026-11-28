@@ -220,7 +220,7 @@ describe('issue intake and sync', () => {
 
     const jobs = await scenario.store.list();
     expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({ repo: 'acme/api', issueNumber: 12, autoMerge: true, approvalRequired: false, state: 'Received' });
+    expect(jobs[0]).toMatchObject({ repo: 'acme/api', issueNumber: 12, title: 'Toggle a task', autoMerge: true, approvalRequired: false, state: 'Received' });
     expect(await readFile(join(root, 'jobs', jobs[0]!.name, 'spec.md'), 'utf8')).toContain('tracker_ref: "#12"');
 
     await syncIssues(deps(tracker));

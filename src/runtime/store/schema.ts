@@ -40,6 +40,8 @@ export interface JobsTable extends Counters {
   issue_synced: string | null;
   /** The email of the person whose agent logins run the job, in lower case. Null for a job from before people were kept. */
   person: string | null;
+  /** The spec's title, shown on the dashboard. Null for a job from before titles were kept (migration 0025). */
+  title: string | null;
   /** The teampack commit the job runs under, kept to its end. Null while the teampack is a plain folder. */
   teampack_commit: string | null;
   runner_id: string | null;

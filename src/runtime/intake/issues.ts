@@ -339,6 +339,7 @@ async function take(deps: IssueDeps, repo: string, source: Source, assigned: boo
     issueNumber: issue.number,
     // Fixed now (setup decision 14): a later change to the people list never moves this job.
     person: who.email,
+    title: parsed.title,
   });
   await fileJob(deps.runtimeRoot, job, prepared);
   await deps.store.refusalCleared(repo, issue.number);
