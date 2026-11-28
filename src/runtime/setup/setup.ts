@@ -88,6 +88,16 @@ const PERMISSIONS = {
   reviewer: { contents: 'read', pull_requests: 'write' },
 } as const;
 
+/** Each permission as GitHub's token page names it. */
+const PERMISSION_NAMES = {
+  contents: 'Contents',
+  pull_requests: 'Pull requests',
+  issues: 'Issues',
+  actions: 'Actions',
+  checks: 'Checks',
+  statuses: 'Commit statuses',
+} as const;
+
 /**
  * `agentsatwork setup` (DESIGN.md section 13, Setup, decisions 1 to 20): a walkthrough in the
  * terminal, on the server, as the runtime's own account, with no agent session except the one-turn
@@ -468,6 +478,11 @@ async function githubAccount(who: 'coder' | 'reviewer', draft: Draft, repo: stri
       io.out('\n');
       deps.ui.explain(`Sign in to GitHub as ${login}, open this link, choose "Only select repositories" and ${repo} (the link cannot choose them), check the page, and generate the token:`);
       deps.ui.say(`  ${tokenLink(who, repo)}\n`);
+      deps.ui.explain(
+        `The link fills in these repository permissions; check them on the page before generating (Metadata, read-only, GitHub adds itself):\n${Object.entries(PERMISSIONS[who])
+          .map(([name, level]) => `  ${PERMISSION_NAMES[name as keyof typeof PERMISSION_NAMES]}: ${level === 'write' ? 'Read and write' : 'Read-only'}`)
+          .join('\n')}`,
+      );
       token = (await io.askHidden(`   Paste the ${who}'s token (it is not shown): `)).trim();
       if (token === '') throw new SetupStop(`No token was given. Run setup again once the ${who}'s token is made.`);
       setSecret(secrets, variable, token);

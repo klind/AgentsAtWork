@@ -156,6 +156,8 @@ describe('agentsatwork setup', () => {
     // Neither token is ever printed.
     expect(printed).not.toContain('coder-token');
     expect(printed).toContain(tokenLink('coder', 'acme/api'));
+    expect(printed).toContain('  Contents: Read and write\n     Pull requests: Read and write\n     Issues: Read and write\n     Actions: Read-only\n     Checks: Read-only\n     Commit statuses: Read-only');
+    expect(printed).toContain('  Contents: Read-only\n     Pull requests: Read and write\n');
     expect(printed).toContain('sudo systemctl enable --now agentsatwork');
     expect(printed).toContain('ssh -N -L 5199:127.0.0.1:5199 <you>@server1');
     expect(printed).toContain('assigned to @coder-bot');
