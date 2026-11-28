@@ -119,6 +119,7 @@ const config = (changes: Partial<Config> = {}): Config => ({
   dryRun: true,
   maxConcurrentJobs: 2,
   teampack: EXAMPLE_TEAMPACK,
+  teampackRepo: null,
   repos: ['acme/api'],
   commandEnv: ['PATH'],
   sessionEnv: ['PATH', 'HOME'],
@@ -191,6 +192,45 @@ describe('doctor on the reference samples', () => {
   });
 });
 
+describe('doctor on a teampack repository', () => {
+  const teampackLines = async (changes: Partial<Config>) => (await runDoctor(config({ teampackRepo: 'acme/teampack', ...changes }), deps())).filter((line) => line.area === 'Teampack');
+
+  it('says start clones a missing folder, and checks that the coder reads the repository', async () => {
+    const lines = await teampackLines({ teampack: join(root, 'teampack-clone') });
+    expect(lines[0]).toMatchObject({ passed: true, found: `${join(root, 'teampack-clone')} is not there yet: start clones acme/teampack into it` });
+    expect(lines.at(-1)).toMatchObject({ found: expect.stringContaining("acme/teampack: the coder's token reads it") });
+  });
+
+  it('fails a folder that is not the runtime\'s clone, with how to make room for one', async () => {
+    const [line] = await teampackLines({});
+    expect(line).toMatchObject({ passed: false, found: `${EXAMPLE_TEAMPACK} is not the runtime's clone of acme/teampack` });
+    expect(line!.remedy).toContain('Move the folder away');
+  });
+});
+
+describe('doctor on the version of gh', () => {
+  /** A gh that prints `version` for gh --version. */
+  const ghSays = (version: string): DoctorDeps['executor'] => ({
+    ...hostExecutor,
+    run: (request, signal) =>
+      'argv' in request.command && request.command.argv[0] === 'gh' && request.command.argv[1] === '--version'
+        ? Promise.resolve({ exitCode: 0, ended: 'exited', stdout: version, stderr: '', durationMs: 5 })
+        : hostExecutor.run(request, signal),
+  });
+  const ghLine = async (version: string) => (await runDoctor(config(), deps({ executor: ghSays(version) }))).find((found) => found.found.startsWith('gh'))!;
+
+  it('fails a gh older than 2.48, which has no gh api --slurp, and names GitHub\'s own package', async () => {
+    const line = await ghLine('gh version 2.45.0 (2024-03-04)\nhttps://github.com/cli/cli/releases/tag/v2.45.0\n');
+    expect(line).toMatchObject({ passed: false, found: 'gh 2.45.0 is too old; AgentsAtWork needs gh 2.48.0 or newer, for gh api --paginate --slurp' });
+    expect(line.remedy).toContain("GitHub's own apt repository");
+  });
+
+  it('passes gh 2.48.0 and newer', async () => {
+    expect(await ghLine('gh version 2.48.0 (2024-04-17)\n')).toMatchObject({ passed: true, found: 'gh: gh version 2.48.0 (2024-04-17)' });
+    expect(await ghLine('gh version 3.0.1 (2027-01-01)\n')).toMatchObject({ passed: true });
+  });
+});
+
 describe('doctor on a repository that runs its jobs in containers', () => {
   const withDocker = (answers: boolean): DoctorDeps['executor'] => ({
     ...hostExecutor,
@@ -247,12 +287,12 @@ describe('doctor', () => {
       'no STOP file',
       `database ${join(root, 'state', 'db.sqlite')} (not there yet, start creates it)`,
       'notifications are off',
-      'example version 1: 3 roles, every agent file, skill, and prompt found',
+      'example version 1: 4 roles, every agent file, skill, and prompt found',
       'sample node: a node project, for greenfield jobs on that stack',
       'command_env: PATH, all set',
       'session_env: PATH, HOME, all set',
       expect.stringMatching(/^git: \//),
-      expect.stringMatching(/^gh: \//),
+      expect.stringMatching(/^gh: gh version /),
       'claude-code: claude 2.1.289',
       'Dana@acme.example: claude-code: logged in (oauth_token)',
       'Dana@acme.example: the claude-code login works in a session of one turn',

@@ -40,6 +40,8 @@ export interface JobsTable extends Counters {
   issue_synced: string | null;
   /** The email of the person whose agent logins run the job, in lower case. Null for a job from before people were kept. */
   person: string | null;
+  /** The teampack commit the job runs under, kept to its end. Null while the teampack is a plain folder. */
+  teampack_commit: string | null;
   runner_id: string | null;
   lease_until: string | null;
   /** Optimistic concurrency: every transition bumps it and checks the value it read. */
@@ -223,7 +225,25 @@ export interface RedBasesTable {
   passed_at: string | null;
 }
 
+/**
+ * The teampack's repository as the runtimes last found it (DESIGN.md section 14, item 11, decision
+ * (h)). One row, id 1. `repo` is the repository the commits are of: a row of another one is
+ * started over.
+ */
+export interface TeampackStateTable {
+  id: number;
+  repo: string;
+  /** The last commit that loaded, which new jobs get, and when it was found. */
+  good_commit: string | null;
+  good_at: string | null;
+  /** The newest commit that did not load, why, and when; null once a newer one loads. */
+  failed_commit: string | null;
+  failed_reason: string | null;
+  failed_at: string | null;
+}
+
 export interface Database {
+  teampack_state: TeampackStateTable;
   red_bases: RedBasesTable;
   filed_issues: FiledIssuesTable;
   refused_issues: RefusedIssuesTable;

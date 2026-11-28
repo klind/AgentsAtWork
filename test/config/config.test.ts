@@ -18,6 +18,8 @@ const SETTINGS: Record<string, string> = {
   dry_run: 'dry_run: true',
   max_concurrent_jobs: 'max_concurrent_jobs: 2',
   teampack: 'teampack: ./teampacks/example',
+  teampack_repo: 'teampack_repo: none',
+  teampack_learning: 'teampack_learning: { enabled: false }',
   repos: 'repos:\n  - acme/api',
   command_env: 'command_env: [PATH, HOME]',
   session_env: 'session_env: [PATH, HOME]',
@@ -67,6 +69,7 @@ describe('a valid config', () => {
       dryRun: true,
       maxConcurrentJobs: 2,
       teampack: '/etc/agentsatwork/teampacks/example',
+      teampackRepo: null,
       repos: ['acme/api'],
       commandEnv: ['PATH', 'HOME'],
       sessionEnv: ['PATH', 'HOME'],
@@ -181,6 +184,8 @@ database: sqlite            # or postgres://...
 dry_run: true
 max_concurrent_jobs: 2
 teampack: ./teampacks/example
+teampack_repo: none
+teampack_learning: { enabled: false }
 repos:                      # allow list
   - acme/api
   - Acme/Web
@@ -226,8 +231,43 @@ telemetry: { enabled: false }
 describe('a wrong config refuses to start', () => {
   it('rejects a misspelled key and says what was probably meant, with the line', () => {
     expect(problems(`${MINIMAL}max_concurent_jobs: 4\n`)).toEqual([
-      { path: 'max_concurent_jobs', message: 'unknown setting. Did you mean "max_concurrent_jobs"?', line: 20, column: 1 },
+      { path: 'max_concurent_jobs', message: 'unknown setting. Did you mean "max_concurrent_jobs"?', line: 22, column: 1 },
     ]);
+  });
+
+  it('reads the teampack repository and the learning job, and checks each part of the weekly time', () => {
+    const on = 'teampack_learning: { enabled: true, person: dana@acme.example, weekly: { day: monday, time: "06:00", zone: Europe/Copenhagen } }';
+    const config = parse(yaml({ teampack_repo: 'teampack_repo: acme/teampack', teampack_learning: on }));
+    expect(config.teampackRepo).toBe('acme/teampack');
+    // The email as the people list writes it.
+    expect(config.teampackLearning).toEqual({ person: 'Dana@acme.example', weekly: { day: 'monday', time: '06:00', zone: 'Europe/Copenhagen' } });
+    expect(parse(MINIMAL).teampackLearning).toBeUndefined();
+
+    const said = (changes: Record<string, string>) => problems(yaml(changes)).map((p) => `${p.path}: ${p.message}`);
+    expect(said({ teampack_repo: 'teampack_repo: just-a-name' })).toEqual(['teampack_repo: expected none, or the teampack\'s repository as owner/name, got "just-a-name"']);
+    expect(said({ teampack_learning: on })).toEqual([
+      "teampack_learning.enabled: the teampack learning job opens its pull requests in the teampack's repository; set teampack_repo to it, or set enabled: false",
+    ]);
+    expect(said({ teampack_repo: 'teampack_repo: acme/teampack', teampack_learning: 'teampack_learning: { enabled: true }' })).toEqual([
+      'teampack_learning.person: is required',
+      'teampack_learning.weekly: is required',
+    ]);
+    expect(
+      said({
+        teampack_repo: 'teampack_repo: acme/teampack',
+        teampack_learning: 'teampack_learning: { enabled: true, person: kim@acme.example, weekly: { day: someday, time: "6am", zone: Mars/Olympus } }',
+      }),
+    ).toEqual([
+      'teampack_learning.weekly.day: expected one of: monday, tuesday, wednesday, thursday, friday, saturday, sunday',
+      'teampack_learning.weekly.time: expected a time of day as HH:MM, such as "06:00", got "6am"',
+      'teampack_learning.weekly.zone: "Mars/Olympus" is not a time zone; write one such as Europe/Copenhagen or UTC',
+    ]);
+    expect(
+      said({
+        teampack_repo: 'teampack_repo: acme/teampack',
+        teampack_learning: 'teampack_learning: { enabled: true, person: kim@acme.example, weekly: { day: monday, time: "06:00", zone: UTC } }',
+      }),
+    ).toEqual(["teampack_learning.person: kim@acme.example is not on the people list; its session runs on that person's agent login, so add them with agentsatwork people add <email>"]);
   });
 
   it('wants an optional feature written out as on or off, and complete when on', () => {
@@ -284,6 +324,7 @@ describe('a wrong config refuses to start', () => {
       'dry_run: is required',
       'max_concurrent_jobs: is required',
       'teampack: is required',
+      'teampack_repo: is required',
       'command_env: is required',
       'session_env: is required',
       'forge.kind: is required',
@@ -293,6 +334,7 @@ describe('a wrong config refuses to start', () => {
       'telemetry.enabled: is required',
       'people: is required',
       'notify.enabled: is required',
+      'teampack_learning.enabled: is required',
     ]);
   });
 
@@ -326,6 +368,7 @@ dashboard: { bind: nonsense }
       'database: expected "sqlite" or "postgres"',
       'dry_run: expected true or false',
       'max_concurrent_jobs: must be at least 1',
+      'teampack_repo: is required',
       'repos: expected owner/name, got "not-a-repo"',
       'command_env: is required',
       'session_env: is required',
@@ -336,6 +379,7 @@ dashboard: { bind: nonsense }
       'telemetry.enabled: is required',
       'people: is required',
       'notify.enabled: is required',
+      'teampack_learning.enabled: is required',
     ]);
   });
 

@@ -35,6 +35,20 @@ max_concurrent_jobs: 2
 # The teampack: agents, standards, rules.
 teampack: ./teampacks/example
 
+# none, or the teampack's own GitHub repository as owner/name. With one, the runtime owns a clone
+# of it in the teampack folder above, brings it up to date before each new job, and each job keeps
+# the commit it started with. Nobody edits that folder by hand; changes go through pull requests.
+teampack_repo: none
+
+# Learns standards from people's review comments once a week and proposes them as a pull request
+# in teampack_repo. When on, it needs a person from the people list, whose agent login runs its
+# session, and when to run:
+#   teampack_learning:
+#     enabled: true
+#     person: dana@acme.example
+#     weekly: { day: monday, time: "06:00", zone: Europe/Copenhagen }
+teampack_learning: { enabled: false }
+
 # Allow list. A spec must name a repo exactly as written here, same casing.
 # Everything about a repo (base branch, stack, commands) lives in its own .agentsatwork.yml.
 repos:

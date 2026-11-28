@@ -17,6 +17,8 @@ import { REPO_CONFIG_FILE, parseRepoConfig, type RepoConfig } from '../repo/repo
 import { migrationProvider } from '../store/migrations.js';
 import { NotifyError, createNotifier, type Notifier, type NotifierOptions } from '../notify/notify.js';
 import { fail, pass, type CheckLine } from './check.js';
+import { GH_UPGRADE, ghVersionProblem } from '../gh-version.js';
+import { cloneProblem } from '../teampack/teampacks.js';
 
 export interface DoctorDeps {
   executor: Executor;
@@ -59,7 +61,7 @@ export async function runDoctor(config: Config, deps: DoctorDeps): Promise<Check
 
   lines.push(...runtimeRoot(config), await storage(config, deps), await notifications(config, deps));
 
-  const teampack = teampackOf(config, deps, lines);
+  const teampack = await teampackOf(config, deps, lines);
   if (teampack) lines.push(...(await samples(teampack, deps)));
   const commandEnv = environment('command_env', config.commandEnv, config, deps, lines);
   const sessionEnv = environment('session_env', config.sessionEnv, config, deps, lines);
@@ -67,7 +69,8 @@ export async function runDoctor(config: Config, deps: DoctorDeps): Promise<Check
   if (commandEnv) lines.push(await program('git', commandEnv, 'the PATH that command_env passes on', 'Install git, and list PATH under command_env with the folder of git in it.', deps));
   // The forge adapter starts gh with the runtime's own PATH.
   const ownPath = { PATH: deps.environment.PATH ?? '' };
-  lines.push(await program('gh', ownPath, "the runtime's own PATH", 'Install the GitHub command-line tool, gh, where the runtime finds it.', deps));
+  const gh = await program('gh', ownPath, "the runtime's own PATH", 'Install the GitHub command-line tool, gh, where the runtime finds it.', deps);
+  lines.push(gh.passed ? await ghVersion(ownPath, deps) : gh);
 
   if (teampack && sessionEnv) lines.push(...(await people(config, teampack, sessionEnv, deps)));
 
@@ -91,11 +94,23 @@ export async function runDoctor(config: Config, deps: DoctorDeps): Promise<Check
   );
   const reviewerForge = await reviewer(config, coder, deps, lines);
 
+  if (config.teampackRepo !== null) lines.push(await teampackRepoAccess(config.teampackRepo, forge));
   for (const repo of config.repos) {
     lines.push(...(await repository(repo, forge, deps)));
     if (reviewerForge) lines.push(await reviewerAccess(repo, reviewerForge));
   }
   return lines;
+}
+
+/** The coder's token must read the teampack's repository: the runtime fetches it before each new job. */
+async function teampackRepoAccess(repo: string, forge: ForgeAdapter): Promise<CheckLine> {
+  try {
+    const facts = await forge.repository(repo);
+    return pass('Teampack', `${repo}: the coder's token reads it, default branch ${facts.defaultBranch}`);
+  } catch (error) {
+    if (!(error instanceof ForgeError)) throw error;
+    return fail('Teampack', `${repo}: not reachable with the coder's token: ${said(error)}`, "Check the name in teampack_repo, and give the coder's token access to that repository (Contents: Read and write, Pull requests: Read and write, for the learning job's pull requests).");
+  }
 }
 
 /**
@@ -379,11 +394,27 @@ function postgresTarget(url: string): string {
 // The names are the same for both databases; only the SQL of a numbered column differs.
 const migrations = await migrationProvider('sqlite').getMigrations();
 
-function teampackOf(config: Config, deps: DoctorDeps, lines: CheckLine[]): Teampack | undefined {
+async function teampackOf(config: Config, deps: DoctorDeps, lines: CheckLine[]): Promise<Teampack | undefined> {
   const area = 'Teampack';
+  // With a teampack repository the folder is the runtime's own clone (DESIGN.md section 14, item 11,
+  // decision (g)), kept at the last good commit: start makes it when it is missing.
+  if (config.teampackRepo !== null) {
+    if (!existsSync(config.teampack)) {
+      lines.push(pass(area, `${config.teampack} is not there yet: start clones ${config.teampackRepo} into it`));
+      return undefined;
+    }
+    const problem = await cloneProblem(config.teampack, config.teampackRepo);
+    if (problem !== null) {
+      lines.push(fail(area, `${config.teampack} is not the runtime's clone of ${config.teampackRepo}`, problem));
+      return undefined;
+    }
+    lines.push(pass(area, `${config.teampack} is the runtime's clone of ${config.teampackRepo}`));
+    const failure = teampackFailure(config);
+    if (failure !== null) lines.push(failure);
+  }
   let teampack: Teampack;
   try {
-    teampack = loadTeampack(config.teampack);
+    teampack = loadTeampack(config.teampack, { learning: config.teampackRepo !== null });
   } catch (error) {
     if (!(error instanceof ConfigError) && !(error instanceof TeampackNotFoundError)) throw error;
     lines.push(fail(area, said(error), `Correct the teampack, or point teampack in ${config.file} at the right folder.`));
@@ -403,6 +434,37 @@ function teampackOf(config: Config, deps: DoctorDeps, lines: CheckLine[]): Teamp
   return teampack;
 }
 
+/**
+ * The newest commit of the teampack repository that did not load, as the runtime last found it
+ * (DESIGN.md section 14, item 11, decision (h)): a failed line with the reason, or null when there is
+ * none or nothing is known yet. Read from a SQLite database only, read-only; a Postgres one is not
+ * read here.
+ */
+function teampackFailure(config: Config): CheckLine | null {
+  if (config.database.kind !== 'sqlite' || !existsSync(config.database.file)) return null;
+  let row: Record<string, unknown> | undefined;
+  try {
+    const sqlite = new DatabaseSync(config.database.file, { readOnly: true });
+    try {
+      const table = sqlite.prepare("select name from sqlite_master where type = 'table' and name = 'teampack_state'").get();
+      if (table === undefined) return null;
+      row = sqlite.prepare('select * from teampack_state where id = 1').get() as Record<string, unknown> | undefined;
+    } finally {
+      sqlite.close();
+    }
+  } catch {
+    // The storage check says what is wrong with the file.
+    return null;
+  }
+  if (row === undefined || row.repo !== config.teampackRepo || row.failed_commit === null) return null;
+  const good = row.good_commit === null ? 'no commit has loaded yet' : `new jobs keep ${String(row.good_commit)}`;
+  return fail(
+    'Teampack',
+    `the newest commit of ${config.teampackRepo}, ${String(row.failed_commit)}, does not load (${good}): ${String(row.failed_reason)}`,
+    `Correct the teampack in ${config.teampackRepo}; the runtime takes the next commit that loads.`,
+  );
+}
+
 function environment(setting: EnvSetting, names: readonly string[], config: Config, deps: DoctorDeps, lines: CheckLine[]): Record<string, string> | undefined {
   try {
     const env = listedEnvironment(setting, names, config.file, deps.environment);
@@ -418,6 +480,14 @@ function environment(setting: EnvSetting, names: readonly string[], config: Conf
 async function program(name: string, env: Record<string, string>, where: string, remedy: string, deps: DoctorDeps): Promise<CheckLine> {
   const found = await deps.executor.run({ command: { shell: `command -v ${name}` }, cwd: '/', env, timeoutMs: CHECK_TIMEOUT_MS });
   return found.exitCode === 0 ? pass('Tools', `${name}: ${found.stdout.trim()}`) : fail('Tools', `${name} is not on ${where}`, remedy);
+}
+
+/** gh is there; whether it is new enough for the adapters' `gh api --paginate --slurp`. */
+async function ghVersion(env: Record<string, string>, deps: DoctorDeps): Promise<CheckLine> {
+  const found = await deps.executor.run({ command: { argv: ['gh', '--version'] }, cwd: '/', env, timeoutMs: CHECK_TIMEOUT_MS });
+  const old = ghVersionProblem(found.stdout);
+  if (old !== null) return fail('Tools', old, GH_UPGRADE);
+  return pass('Tools', `gh: ${found.stdout.trim().split('\n')[0]}`);
 }
 
 /**

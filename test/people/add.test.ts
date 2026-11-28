@@ -19,6 +19,8 @@ database: sqlite
 dry_run: true
 max_concurrent_jobs: 1
 teampack: teampack
+teampack_repo: none
+teampack_learning: { enabled: false }
 repos: [acme/api]
 command_env: [PATH]
 session_env: [PATH]

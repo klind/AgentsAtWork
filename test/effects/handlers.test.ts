@@ -16,6 +16,7 @@ import { hostExecutor } from '../../src/runtime/executor/host.js';
 import type { PushLease } from '../../src/runtime/git.js';
 import { silentLogger } from '../../src/runtime/log.js';
 import { loadTeampack, type Teampack } from '../../src/runtime/teampack/teampack.js';
+import { fixedTeampack } from '../../src/runtime/teampack/teampacks.js';
 import { NotifyError, type NotifyEvent } from '../../src/runtime/notify/notify.js';
 import type { Job } from '../../src/runtime/store/job-store.js';
 import { Worktrees } from '../../src/runtime/worktree/worktrees.js';
@@ -455,7 +456,7 @@ async function start(teampack: Teampack): Promise<void> {
       (worker = createEffectExecutor({
         store,
         runtimeRoot: root,
-        teampack,
+        teampacks: fixedTeampack(teampack),
         worktrees: new Worktrees({ runtimeRoot: root, remoteUrl: () => remote }),
         harnesses: { 'claude-code': harness },
         stacks: { node: nodeStack },

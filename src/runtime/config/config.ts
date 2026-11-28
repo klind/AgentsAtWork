@@ -33,6 +33,19 @@ export interface Config {
   maxConcurrentJobs: number;
   teampack: string;
   /**
+   * The GitHub repository the teampack lives in, as `owner/name`, or null for `none` (DESIGN.md
+   * section 14, item 11, decisions (b) and (g)). With one, the runtime owns a clone of it in the
+   * `teampack` folder, brings it up to date before each new job, and every job keeps the commit it
+   * started with. With none, the folder is plain and read once, at start.
+   */
+  teampackRepo: string | null;
+  /**
+   * When present, the teampack learning job is on (DESIGN.md section 14, item 11): `person` is the
+   * email of the person on the people list whose agent login runs its session, and `weekly` is when
+   * it runs, in the time zone it names.
+   */
+  teampackLearning?: { person: string; weekly: Weekly };
+  /**
    * The allow list: `owner/name` exactly as written (decided 2026-10-03). A spec must name a repo
    * with the same casing; anything else is rejected.
    */
@@ -79,6 +92,20 @@ export interface Person {
   github: string;
 }
 
+/** The days a weekly run can fall on, as written in the config. */
+export const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+/**
+ * A time once a week (DESIGN.md section 14, item 11, decision (c)): a day, a time of day as HH:MM,
+ * and the IANA time zone both are in, so every runtime on one database agrees on when it is.
+ */
+export interface Weekly {
+  day: Weekday;
+  time: string;
+  zone: string;
+}
+
 /** What the env file holds, by name. */
 type Secrets = Record<string, string | undefined>;
 
@@ -91,6 +118,8 @@ const TOP_LEVEL = [
   'dry_run',
   'max_concurrent_jobs',
   'teampack',
+  'teampack_repo',
+  'teampack_learning',
   'repos',
   'command_env',
   'session_env',
@@ -139,6 +168,7 @@ export function parseConfig(text: string, file: string, readSecrets: (path: stri
     dryRun: root.boolean('dry_run') ?? true,
     maxConcurrentJobs: root.integer('max_concurrent_jobs', { min: 1 }) ?? 1,
     teampack: path(root.string('teampack') ?? '.'),
+    teampackRepo: teampackRepo(root),
     repos: repos(root),
     commandEnv: envList(root, 'command_env'),
     sessionEnv: envList(root, 'session_env'),
@@ -151,6 +181,8 @@ export function parseConfig(text: string, file: string, readSecrets: (path: stri
   config.people = people(root, config.forge);
   const notifyConfig = notify(root, secrets);
   if (notifyConfig) config.notify = notifyConfig;
+  const learning = teampackLearning(root, config.teampackRepo, config.people);
+  if (learning) config.teampackLearning = learning;
 
   root.done(TOP_LEVEL);
   if (reader.problems.length > 0) throw new ConfigError(file, reader.problems);
@@ -239,6 +271,79 @@ function repos(root: Section): Config['repos'] {
     if (names.indexOf(name) !== names.lastIndexOf(name)) root.problem('repos', `${name} is listed twice`);
   }
   return [...new Set(names)];
+}
+
+/**
+ * `none`, or the teampack's own repository as `owner/name` (DESIGN.md section 14, item 11, decision
+ * (b)). Required like every setting, so the file says in plain words that there is none.
+ */
+function teampackRepo(root: Section): string | null {
+  root.must('teampack_repo');
+  const value = root.string('teampack_repo');
+  if (value === undefined || value === 'none') return null;
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(value)) {
+    root.problem('teampack_repo', `expected none, or the teampack's repository as owner/name, got "${value}"`);
+    return null;
+  }
+  return value;
+}
+
+/**
+ * The teampack learning job (DESIGN.md section 14, item 11), written like every optional feature:
+ * `enabled: false`, or `enabled: true` with the person whose login runs its session and the weekly
+ * time. It learns into the teampack's repository, so it needs one.
+ */
+function teampackLearning(root: Section, repo: string | null, list: Person[]): Config['teampackLearning'] {
+  const feature = optionalFeature(root, 'teampack_learning', ['person', 'weekly']);
+  if (!feature) return undefined;
+  const { section, enabled } = feature;
+  const person = section.string('person');
+  const weekly = weeklyOf(section);
+  section.done(['enabled', 'person', 'weekly']);
+  if (!enabled) return undefined;
+  if (repo === null) {
+    section.problem('enabled', 'the teampack learning job opens its pull requests in the teampack\'s repository; set teampack_repo to it, or set enabled: false');
+    return undefined;
+  }
+  if (person === undefined || weekly === undefined) return undefined;
+  const listed = list.find((entry) => entry.email.toLowerCase() === person.toLowerCase());
+  if (!listed) {
+    section.problem('person', `${person} is not on the people list; its session runs on that person's agent login, so add them with agentsatwork people add <email>`);
+    return undefined;
+  }
+  return { person: listed.email, weekly };
+}
+
+/** `weekly: { day: monday, time: "06:00", zone: Europe/Copenhagen }`. */
+function weeklyOf(section: Section): Weekly | undefined {
+  const weekly = section.section('weekly');
+  if (!weekly) return undefined;
+  weekly.must('day', 'time', 'zone');
+  const day = weekly.oneOf('day', WEEKDAYS);
+  const time = weekly.string('time');
+  const zone = weekly.string('zone');
+  weekly.done(['day', 'time', 'zone']);
+  let ok = day !== undefined;
+  if (time !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    weekly.problem('time', `expected a time of day as HH:MM, such as "06:00", got "${time}"`);
+    ok = false;
+  }
+  if (zone !== undefined && !knownZone(zone)) {
+    weekly.problem('zone', `"${zone}" is not a time zone; write one such as Europe/Copenhagen or UTC`);
+    ok = false;
+  }
+  if (!ok || time === undefined || zone === undefined) return undefined;
+  return { day: day!, time, zone };
+}
+
+/** Whether Node knows the IANA time zone. */
+function knownZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function envList(root: Section, key: 'command_env' | 'session_env'): string[] {

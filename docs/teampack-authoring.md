@@ -43,6 +43,12 @@ roles:
     max_turns: 80
     timeout_min: 20
     skills: []
+  learner:                     # the teampack learning job's session; needed only with a teampack_repo
+    harness: claude-code
+    model: claude-sonnet-5-5
+    max_turns: 30
+    timeout_min: 15
+    skills: []
 
 reviewers: [reviewer]          # roles that run in each review round; more than one for several reviewers
 fix_severity: Low              # Critical, High, Medium, or Low: the least severe finding sent back to be fixed
@@ -141,6 +147,7 @@ refuses to load.
 | `migrate` | job, branch, situation, log_file, spec | situation |
 | `recover` | job, branch, regrounding, task | |
 | `triage` | job, branch, spec, reason, history, sessions, transcripts_dir, links, pull_request, person_actions | reason, person_actions |
+| `learn` | comments, standards, turned_down, open_rules | all four; the file is required only with a `teampack_repo` |
 
 A value is put in as it is and is not searched for placeholders itself.
 
@@ -206,6 +213,27 @@ headline, a summary, and numbered steps whose last one says what Resume does and
 shape as the example teampack has it. An answer that cannot be read is asked for once more, and then
 the park is told without an explanation, saying why. The triage runs whatever is left of the
 budget, and its cost is booked to the job.
+
+### The learner and `learn.md`
+
+A teampack in a GitHub repository of its own (`teampack_repo` in the runtime config, see
+[operations.md](operations.md)) can learn: once a week the teampack learning job reads the review
+comments people wrote on the pipeline's pull requests and proposes rules for `standards/`, as a pull
+request on the teampack's repository that a person reviews. Its one session runs on a role of its
+own, `learner`, with its own tool and model, so a team can give it a cheaper or a stronger one, and
+its instructions are `prompts/phases/learn.md`. Both are required when the runtime config names a
+`teampack_repo`, and may be left out otherwise; whenever they are there they are checked. The
+`learner` only reads: its agent file must say `read_only: true`, since the runtime writes the
+proposed rules itself. It is not in `phases`: no job step runs it.
+
+`learn.md` is given `{{comments}}` (each comment with its id, its pull request, and its author),
+`{{standards}}` (every file under `standards/` with its heading), `{{turned_down}}` (the rules people
+did not take, never to be proposed again), and `{{open_rules}}` (the rules already in the open pull
+request), and must use all four. The answer is one JSON object with at most five rules, each with
+the file it goes in and the comments it rests on; keep its shape as the example teampack has it.
+The runtime checks every answer in code: a rule needs comments from at least two different pull
+requests, and a proposal may only add a new `.md` file under `standards/` or add lines at the end of
+one.
 
 Write prompts that work for every harness. Say "run the build", "read the file", "commit"; never
 name one tool's commands or features.

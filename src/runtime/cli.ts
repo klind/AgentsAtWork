@@ -191,7 +191,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     if (command === 'people') {
       try {
         await addPerson(extra[1]!, config, {
-          teampack: loadTeampack(config.teampack),
+          teampack: loadTeampack(config.teampack, { learning: config.teampackRepo !== null }),
           harnesses: io.harnesses ?? HARNESSES,
           executor: io.executor ?? hostExecutor,
           environment: io.env ?? process.env,

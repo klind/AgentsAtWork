@@ -19,6 +19,7 @@ import { harnessesUsed } from '../people/people.js';
 import { REPO_CONFIG_FILE } from '../repo/repo-config.js';
 import { ProposalError, proposeRepoConfig } from './repo-config.js';
 import { Screen, type ScreenOptions } from './screen.js';
+import { GH_UPGRADE, ghVersionProblem } from '../gh-version.js';
 
 /** Setup stops here. The message says what to do; running setup again picks up at this step. */
 export class SetupStop extends Error {}
@@ -229,7 +230,15 @@ async function programs(draft: Draft, teampack: Teampack, deps: Run): Promise<vo
   if (!(major >= 24)) missing.push(`Node ${deps.nodeVersion} is too old; AgentsAtWork needs Node 24 or newer. Install it: ${INSTALL_PAGES.node}`);
   for (const name of ['git', 'gh']) {
     const found = await deps.executor.run({ command: { shell: `command -v ${name}` }, cwd: '/', env: { PATH: deps.environment.PATH ?? '' }, timeoutMs: 30_000 });
-    if (found.exitCode !== 0) missing.push(`${name} is not installed. Install it: ${INSTALL_PAGES[name]}`);
+    if (found.exitCode !== 0) {
+      missing.push(`${name} is not installed. Install it: ${INSTALL_PAGES[name]}`);
+      continue;
+    }
+    if (name === 'gh') {
+      const version = await deps.executor.run({ command: { argv: ['gh', '--version'] }, cwd: '/', env: { PATH: deps.environment.PATH ?? '' }, timeoutMs: 30_000 });
+      const old = ghVersionProblem(version.stdout);
+      if (old !== null) missing.push(`${old}. ${GH_UPGRADE}`);
+    }
   }
 
   let env: Record<string, string>;
@@ -311,6 +320,10 @@ function places(draft: Draft, deps: Run): void {
     ['max_concurrent_jobs', 1, false],
     ['command_env', ['PATH', 'HOME'], true],
     ['session_env', ['PATH', 'HOME'], true],
+    // A teampack in a repository of its own, and the job that learns into it, are added later by
+    // hand (DESIGN.md section 14, item 11): setup writes nothing to GitHub.
+    ['teampack_repo', 'none', false],
+    ['teampack_learning', { enabled: false }, true],
     ['tracker', { kind: 'github' }, true],
     ['attachments', { max_files: 10, max_total_mb: 50, kinds: { png: 10, jpg: 10, jpeg: 10, gif: 10, webp: 10, pdf: 20, md: 10, txt: 10, log: 10 } }, false],
     ['notify', { enabled: false }, true],

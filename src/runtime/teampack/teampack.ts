@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseAgent, type Agent } from './agent.js';
 import { SEVERITIES, type Severity } from '../sessions/verdict.js';
-import { PHASE_PROMPTS, missingPlaceholders, unknownPlaceholders, type PhasePrompt } from './prompts.js';
+import { LEARNING_PROMPTS, PHASE_PROMPTS, missingPlaceholders, unknownPlaceholders, type PhasePrompt } from './prompts.js';
 import { ConfigError, Reader, readFrontMatter, type Section } from '../config/reader.js';
 import { PHASES, type Phase } from '../machine/effects.js';
 import type { BudgetCap } from '../machine/events.js';
@@ -43,7 +43,25 @@ export interface Teampack {
   coverageTarget: number;
   /** Every skill a role lists, from `skills/<name>/SKILL.md`, by name. */
   skills: Record<string, Skill>;
+  /**
+   * The teampack learning job's prompt, `prompts/phases/learn.md`, placeholders not yet filled
+   * (DESIGN.md section 14, item 11, decision (f)). There when the file is; required, with a
+   * read-only `learner` role, when the runtime config names a `teampack_repo`.
+   */
+  learn?: string;
 }
+
+/** How a teampack is read: what the runtime config asks of it. */
+export interface TeampackOptions {
+  /**
+   * The runtime config names a `teampack_repo`, so the teampack learning job may run: a `learner`
+   * role and `prompts/phases/learn.md` are required (DESIGN.md section 14, item 11).
+   */
+  learning?: boolean;
+}
+
+/** The role the teampack learning job's session runs on. */
+export const LEARNER_ROLE = 'learner';
 
 export interface Skill {
   /** The one line that tells an agent when the skill applies. */
@@ -91,7 +109,7 @@ const TOP_LEVEL = ['name', 'version', 'roles', 'reviewers', 'fix_severity', 'pha
  * (decided 2026-10-03), so no cap, no phase, and no switch has a value hidden in code, and every
  * problem is reported at once, those of the agent files included. `read` reads a file of the teampack.
  */
-export function parseTeampack(text: string, dir: string, read: ReadTeampackFile = readIfThere): Teampack {
+export function parseTeampack(text: string, dir: string, read: ReadTeampackFile = readIfThere, options: TeampackOptions = {}): Teampack {
   const file = join(dir, 'teampack.yaml');
   const reader = new Reader(text);
   const root = reader.root;
@@ -119,6 +137,7 @@ export function parseTeampack(text: string, dir: string, read: ReadTeampackFile 
   }
   const routeList = routes(root, known);
   const { counters, budget } = caps(root);
+  const learn = learning(root, reader, dir, read, roleMap, options.learning === true);
 
   const teampack: Teampack = {
     dir,
@@ -136,6 +155,7 @@ export function parseTeampack(text: string, dir: string, read: ReadTeampackFile 
     fixSeverity: root.oneOf('fix_severity', SEVERITIES) ?? 'Low',
     coverageTarget: root.integer('coverage_target', { min: 0 }) ?? 0,
     skills: skillMap,
+    ...(learn !== undefined ? { learn } : {}),
   };
   if (teampack.coverageTarget > 100) root.problem('coverage_target', 'must be at most 100');
 
@@ -252,6 +272,39 @@ function prompts(reader: Reader, dir: string, read: ReadTeampackFile): Teampack[
 }
 
 /**
+ * The teampack learning job's role and prompt (DESIGN.md section 14, item 11, decisions (f) and
+ * the `learner` role): required when `required`, that is when the runtime config names a
+ * `teampack_repo`; otherwise either may be left out, and what is there is checked all the same.
+ * The learner only reads, like the triage: the runtime writes the proposed rules itself.
+ */
+function learning(root: Section, reader: Reader, dir: string, read: ReadTeampackFile, roleMap: Teampack['roles'], required: boolean): string | undefined {
+  const role = roleMap[LEARNER_ROLE];
+  if (role === undefined && required) {
+    root.problem('roles', `no ${LEARNER_ROLE} role; the runtime config names a teampack_repo, so the teampack learning job needs a read-only ${LEARNER_ROLE} role and agents/${LEARNER_ROLE}.md`);
+  }
+  if (role !== undefined && !role.readOnly) {
+    root.section('roles')?.problem(LEARNER_ROLE, `may change files; the ${LEARNER_ROLE} only reads, so its agent file must say read_only: true`);
+  }
+  const file = join(dir, 'prompts', 'phases', 'learn.md');
+  const text = read(file);
+  if (text === undefined) {
+    if (required) reader.report('(prompts)', `no prompt file at ${file}; the runtime config names a teampack_repo, so the teampack learning job needs it`);
+    return undefined;
+  }
+  if (text.trim() === '') {
+    reader.report('(prompts)', `${file} is empty`);
+    return text;
+  }
+  for (const placeholder of unknownPlaceholders('learn', text)) {
+    reader.report('(prompts)', `${file} uses {{${placeholder}}}, which the learn prompt is not given. It is given: ${LEARNING_PROMPTS.learn.join(', ')}`);
+  }
+  for (const placeholder of missingPlaceholders('learn', text)) {
+    reader.report('(prompts)', `${file} does not use {{${placeholder}}}, which the learn prompt must hand to the agent`);
+  }
+  return text;
+}
+
+/**
  * The two texts of how the engineer runs the tests, both required, since every repository chooses
  * one of them. They are put into prompts as they are, so a placeholder in them would reach the agent
  * unfilled, and is refused.
@@ -333,9 +386,9 @@ export class TeampackNotFoundError extends Error {
 }
 
 /** Read and validate the teampack in `dir`. It is `<dir>/teampack.yaml` and nothing else. */
-export function loadTeampack(dir: string): Teampack {
+export function loadTeampack(dir: string, options: TeampackOptions = {}): Teampack {
   const file = join(dir, 'teampack.yaml');
   const text = readIfThere(file);
   if (text === undefined) throw new TeampackNotFoundError(file);
-  return parseTeampack(text, dir);
+  return parseTeampack(text, dir, readIfThere, options);
 }

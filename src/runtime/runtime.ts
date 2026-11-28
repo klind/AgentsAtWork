@@ -26,6 +26,7 @@ import type { TrackerAdapter } from '../adapters/tracker/tracker.js';
 import { githubTracker } from '../adapters/tracker/github/github.js';
 import { stdoutLogger, type Logger } from './log.js';
 import { loadTeampack, type Teampack } from './teampack/teampack.js';
+import { TeampackRepository, TeampackRepositoryError, fixedTeampack, type TeampackSource } from './teampack/teampacks.js';
 import { loginRoundDue, runLoginRound } from './people/health.js';
 import { harnessesUsed } from './people/people.js';
 import { openDatabase } from './store/database.js';
@@ -99,8 +100,10 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   const logger = options.logger ?? stdoutLogger;
   const tickMs = options.tickMs ?? TICK_MS;
 
-  // Read once, at startup: every cap and switch a job runs under comes from the teampack.
-  const teampack = loadTeampack(config.teampack);
+  // A plain folder is read once, at startup: every cap and switch a job runs under comes from the
+  // teampack. A teampack repository is opened below, once the database is (DESIGN.md section 14,
+  // item 11): each job then runs under the commit it started with.
+  const folderTeampack = config.teampackRepo === null ? loadTeampack(config.teampack) : undefined;
 
   // Checked now so a variable that is listed but not set stops the start, not a job's first build.
   const commandEnv = listedEnvironment('command_env', config.commandEnv, config.file);
@@ -152,8 +155,38 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   }
   // The same on every start of this runtime, so a restart finds its jobs still its own; another
   // runtime on another machine, or with another root, is another runner (DESIGN.md section 8).
-  const store = new JobStore(db, teampack.policy, { logger, runnerId: `${hostname()}:${config.runtimeRoot}` });
+  // The caps of a job are those of the teampack it runs under, which the source gives once it is open.
+  let teampacks: TeampackSource | undefined = folderTeampack ? fixedTeampack(folderTeampack) : undefined;
+  const store = new JobStore(db, (commit) => teampacks!.of(commit).policy, { logger, runnerId: `${hostname()}:${config.runtimeRoot}` });
   await store.claimJobs();
+  let repository: TeampackRepository | undefined;
+  if (config.teampackRepo !== null) {
+    if (coderToken === undefined) {
+      await db.destroy();
+      throw new StartupError(`${config.secretsFile} has no CODER_PAT, and the runtime fetches the teampack repository ${config.teampackRepo} with the coder's token.`);
+    }
+    try {
+      repository = await TeampackRepository.open({
+        repo: config.teampackRepo,
+        dir: config.teampack,
+        runtimeRoot: config.runtimeRoot,
+        remoteUrl: `https://x-access-token:${coderToken}@github.com/${config.teampackRepo}.git`,
+        store,
+        logger,
+      });
+    } catch (error) {
+      await db.destroy();
+      if (error instanceof TeampackRepositoryError) throw new StartupError(error.message);
+      if (error instanceof GitError) {
+        throw new StartupError(`the teampack repository ${config.teampackRepo} could not be read with the coder's token: ${error.message}. Check the name in teampack_repo, and that the coder's token covers that repository.`);
+      }
+      throw error;
+    }
+    teampacks = repository;
+  }
+  const source = teampacks!;
+  // The teampack new jobs get now: the one the runtime-wide work (the agent tools, the login round) reads.
+  const teampack = source.of(null);
 
   const dashboardUrl = `http://${config.dashboard.host.includes(':') ? `[${config.dashboard.host}]` : config.dashboard.host}:${config.dashboard.port}/dashboard`;
   const notify = config.notify ? { send: createNotifier({ format: config.notify.format, webhookUrl: config.notify.webhookUrl }), dashboardUrl } : undefined;
@@ -180,7 +213,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     const worker = createEffectExecutor({
       store,
       runtimeRoot: config.runtimeRoot,
-      teampack,
+      teampacks: source,
       worktrees: new Worktrees({ runtimeRoot: config.runtimeRoot, remoteUrl: forge!.remoteUrl }),
       harnesses: HARNESSES,
       stacks: STACKS,
@@ -277,6 +310,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   let nextPoll = 0;
   let nextIssuePoll = 0;
   let nextCount = Date.now() + COUNT_MS;
+  let nextCleanUp = 0;
   const limitLogged = new Map<string, string | null>();
   const reportCalls = async (): Promise<void> => {
     for (const [calls, adapter] of [[coderCalls, forge], [reviewerCalls, reviewerForge]] as const) {
@@ -306,7 +340,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
       people: config.people,
       harnesses: toolsUsed,
       peopleDir: config.peopleDir,
-      teampack,
+      teampack: source.of(null),
       base: sessionEnv,
       executor: hostExecutor,
       secretPaths,
@@ -334,7 +368,20 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     lookAtLogins();
     // The jobs this runtime holds stay held; a job another runtime let go is taken over, and its
     // cut-off sessions go to session recovery here, since that runtime cannot end them.
-    if ((await store.claimJobs()).length > 0) await store.recoverInterrupted();
+    // A job taken over runs under its own teampack commit, which this runtime may not have loaded yet.
+    if ((await store.claimJobs()).length > 0) {
+      if (repository) for (const commit of await store.unfinishedTeampackCommits()) await repository.ensure(commit);
+      await store.recoverInterrupted();
+    }
+    // Checkouts of teampack commits no unfinished job runs under any more are removed.
+    if (repository && Date.now() >= nextCleanUp) {
+      nextCleanUp = Date.now() + COUNT_MS;
+      const removed = await repository.cleanUp().catch((error: unknown) => {
+        logger.error('teampack checkouts could not be removed', { error: String(error) });
+        return [];
+      });
+      if (removed.length > 0) logger.info('removed teampack checkouts no job runs under', { commits: removed });
+    }
     // While an account waits out a rate limit, intake and the poller skip their rounds: every call
     // would be refused (decided 2026-11-21). Effects wait on their own, by the time they are due.
     for (const calls of [coderCalls, reviewerCalls]) {

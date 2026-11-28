@@ -363,6 +363,27 @@ const migrations = (dialect: Dialect): Record<string, Migration> => ({
       await db.schema.alterTable('jobs').addColumn('person', 'text').execute();
     },
   },
+  '0024_teampack_commit': {
+    async up(db: Kysely<unknown>): Promise<void> {
+      // The teampack commit a job runs under, kept to its end (DESIGN.md section 14, item 11,
+      // decision (d)). Null while the teampack is a plain folder, and for a job from before; with a
+      // teampack repository such a job takes the last good commit at its next step (decision (i)).
+      await db.schema.alterTable('jobs').addColumn('teampack_commit', 'text').execute();
+      // The teampack's repository as the runtimes on this database last found it (decision (h)), one
+      // row: the last commit that loaded, which new jobs get, and the newest that did not, with why.
+      // In the database, so a restart starts from the last good commit and every runtime agrees.
+      await db.schema
+        .createTable('teampack_state')
+        .addColumn('id', 'integer', (c) => c.primaryKey())
+        .addColumn('repo', 'text', (c) => c.notNull())
+        .addColumn('good_commit', 'text')
+        .addColumn('good_at', 'text')
+        .addColumn('failed_commit', 'text')
+        .addColumn('failed_reason', 'text')
+        .addColumn('failed_at', 'text')
+        .execute();
+    },
+  },
 });
 
 export const migrationProvider = (dialect: Dialect): MigrationProvider => ({

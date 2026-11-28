@@ -24,7 +24,7 @@ distribution's own `nodejs` is too old (Ubuntu 26.04 has Node 22), so Node comes
 which nodejs.org lists:
 
 ```sh
-sudo apt update && sudo apt install -y curl git gh
+sudo apt update && sudo apt install -y curl git
 curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh
 sudo bash nodesource_setup.sh && sudo apt install -y nodejs
 node --version
@@ -32,8 +32,24 @@ node --version
 
 The last line prints `v24` or newer. On another distribution, see
 [nodejs.org/en/download](https://nodejs.org/en/download) and
-[git-scm.com/downloads](https://git-scm.com/downloads). `gh` is the GitHub CLI
-([cli.github.com](https://cli.github.com/)); setup checks for it with the other programs in step 4.
+[git-scm.com/downloads](https://git-scm.com/downloads).
+
+`gh` is the GitHub CLI, and AgentsAtWork needs version 2.48 or newer (it reads lists from GitHub
+with `gh api --paginate --slurp`). The distribution's own `gh` package can be older, so it comes
+from GitHub's own apt repository, as
+[GitHub's install page](https://github.com/cli/cli/blob/trunk/docs/install_linux.md) shows:
+
+```sh
+sudo mkdir -p -m 755 /etc/apt/keyrings
+curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
+sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+sudo apt update && sudo apt install -y gh
+gh --version
+```
+
+The last line prints `gh version 2.48.0` or newer. An older `gh` installed from the distribution is
+replaced by the same lines. Setup checks the version with the other programs in step 4.
 
 ## 1. The account
 
@@ -93,7 +109,8 @@ colleague's token); stop there and run `agentsatwork setup` again later.
 Setup writes the settings that have a working value: the secrets file `env` beside the config (mode
 600), the runtime's state in `state`, SQLite as the database, `dry_run: true`, one job at a time,
 `PATH` and `HOME` for builds and sessions, the dashboard on `127.0.0.1:5199`, notifications and
-telemetry off. Edit any of them in `agentsatwork.yaml` later; [operations.md](operations.md) says
+telemetry off, the teampack as a plain folder (`teampack_repo: none`), and the teampack learning
+job off. Edit any of them in `agentsatwork.yaml` later; [operations.md](operations.md) says
 what each does.
 
 ## 3. The teampack
@@ -112,7 +129,7 @@ later makes the teampack your team's own: standards, a golden sample, reviewers.
 
 ## 4. Programs
 
-Setup checks for Node 24, git, `gh`, and the agent tool the teampack's roles use, as the runtime's
+Setup checks for Node 24, git, `gh` 2.48 or newer, and the agent tool the teampack's roles use, as the runtime's
 account finds them on the `PATH` the sessions get. When Claude Code or Codex is missing, setup
 offers to install it there and then, as the runtime's account and without `sudo`, with the tool's
 own installer; Enter says yes:

@@ -31,6 +31,7 @@ describe('the runtime process', () => {
     dryRun: true,
     maxConcurrentJobs: 2,
     teampack: EXAMPLE_TEAMPACK,
+    teampackRepo: null,
     repos: ['acme/api'],
     commandEnv: ['PATH'],
     sessionEnv: ['PATH'],

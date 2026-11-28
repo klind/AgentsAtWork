@@ -38,6 +38,8 @@ describe('the agentsatwork command', () => {
       dry_run: 'true',
       max_concurrent_jobs: '2',
       teampack: fileURLToPath(new URL('../teampacks/example', import.meta.url)),
+      teampack_repo: 'none',
+      teampack_learning: '{ enabled: false }',
       repos: '[acme/api]',
       command_env: '[PATH]',
       session_env: '[PATH]',

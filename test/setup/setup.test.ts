@@ -112,7 +112,7 @@ const deps = (changes: Partial<SetupDeps> = {}): SetupDeps => ({
 const setup = (changes: Partial<SetupDeps> = {}) => runSetup(file(), deps(changes));
 
 /** The account, then the teampack: the suggested tool and each role's suggested model, taken with Enter. */
-const START: readonly string[] = ['', '', '', '', ''];
+const START: readonly string[] = ['', '', '', '', '', ''];
 
 /** An agent tool as a stand-in, installed or not. */
 const tool = (id: string, installed: boolean): HarnessAdapter => ({
@@ -241,7 +241,7 @@ describe('agentsatwork setup', () => {
 
   it('puts every role of the copied teampack on the tool the team names, suggesting no model for a tool other than the example teampack\'s', async () => {
     // The account, a tool that is not one, then codex, and each role's model, the first asked twice.
-    answers = ['', 'cursor', 'codex', '', 'codex-big', 'codex-small', 'codex-big'];
+    answers = ['', 'cursor', 'codex', '', 'codex-big', 'codex-small', 'codex-big', 'codex-small'];
     await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
     expect(printed).toContain('   1) claude-code  (suggested)\n     2) codex\n');
     expect(printed).toContain('"cursor" is not one of claude-code, codex.');
@@ -253,6 +253,7 @@ describe('agentsatwork setup', () => {
       engineer: 'codex codex-big',
       reviewer: 'codex codex-small',
       'test-engineer': 'codex codex-big',
+      learner: 'codex codex-small',
     });
     // The teampack's comments are kept, and the next run, with the teampack named, asks nothing about it.
     expect(readFileSync(join(dir, 'teampack', 'teampack.yaml'), 'utf8')).toContain('# The example teampack.');
@@ -275,7 +276,7 @@ describe('agentsatwork setup', () => {
     answers = [];
     await expect(setup()).rejects.toBeInstanceOf(SetupStop);
     expect(printed).not.toContain('Which agent tool');
-    expect(printed).toContain(' ✓ teampack          example version 1, 3 roles\n');
+    expect(printed).toContain(' ✓ teampack          example version 1, 4 roles\n');
   });
 
   it('offers to install a missing agent tool with its own installer, as the account, and checks it again', async () => {
@@ -310,8 +311,21 @@ describe('agentsatwork setup', () => {
     expect(printed).not.toContain(' ✓ programs');
     answers = ['no'];
     await expect(setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } })).rejects.toThrow(
-      /gh is not installed[\s\S]*claude-code: the claude-code program is not on the PATH[\s\S]*The engineer, reviewer, test-engineer roles use it[\s\S]*Run setup again once they are installed\./,
+      /gh is not installed[\s\S]*claude-code: the claude-code program is not on the PATH[\s\S]*The engineer, reviewer, test-engineer, learner roles use it[\s\S]*Run setup again once they are installed\./,
     );
+  });
+
+  it('stops on a gh older than 2.48, which has no gh api --slurp, and names GitHub\'s own package', async () => {
+    answers = [...START];
+    const old = {
+      ...executor,
+      run: (request: Parameters<Executor['run']>[0], signal?: AbortSignal) =>
+        'argv' in request.command && request.command.argv[0] === 'gh' && request.command.argv[1] === '--version'
+          ? Promise.resolve(result(0, 'gh version 2.45.0 (2024-03-04)\n'))
+          : executor.run(request, signal),
+    };
+    await expect(setup({ executor: old })).rejects.toThrow(/gh 2\.45\.0 is too old; AgentsAtWork needs gh 2\.48\.0 or newer[\s\S]*GitHub's own apt repository/);
+    expect(printed).not.toContain(' ✓ programs');
   });
 
   it('stops at the service until it runs, with the line that shows its log', async () => {

@@ -30,7 +30,9 @@ or be relative to the config file (never to the folder the runtime was started f
 | `database` | `sqlite` (a file in the runtime root) or `postgres` (with `DATABASE_URL` in the secrets file). |
 | `dry_run` | `true`: every push, pull request, review, comment, merge, and notification is logged, not done. |
 | `max_concurrent_jobs` | How many jobs may have work under way at once: a session, a build, a fetch. A job that only waits (for CI, a person, a rate limit) holds no place. |
-| `teampack` | The folder that holds the teampack's `teampack.yaml`. |
+| `teampack` | The folder that holds the teampack's `teampack.yaml`. With `teampack_repo` set, the runtime's own clone of that repository: it clones it there when the folder is missing, refuses to start when the folder is something else, and nobody edits it by hand. |
+| `teampack_repo` | `none`, or the teampack's own GitHub repository as `owner/name`, which the coder's token must be able to read. With one, the runtime brings the teampack up to date before each new job, every job keeps the commit it started with (checked out under `<runtime_root>/teampacks/<commit>/`), and a commit that does not load is not taken: the last good one stays, and doctor names the reason. With `none`, the folder is read once, at start. |
+| `teampack_learning` | `enabled: false`, or `enabled: true` with `person` (an email on the people list, whose agent login runs its session) and `weekly: { day, time: "HH:MM", zone }`, the zone an IANA name such as `Europe/Copenhagen`. Needs `teampack_repo`. |
 | `repos` | The allow list, as `owner/name`. A spec must name a repository exactly as written here, casing included. |
 | `command_env` | The environment variables the repository's build, test, migration, and coverage commands may see, by name. Nothing else passes through. |
 | `session_env` | The same for an agent session: what the agent tool needs to run and reach its model provider. Login variables of gh and git are refused here, and so are `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_HOME`, and `XDG_DATA_HOME`, which carry a person's own login. |

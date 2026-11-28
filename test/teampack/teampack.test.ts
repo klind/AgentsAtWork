@@ -37,11 +37,12 @@ function files(path: string): string | undefined {
   if (path.endsWith('prompts/phases/slice.md')) return 'Write {{slice}} in {{folders}}\n';
   if (path.endsWith('prompts/phases/migrate.md')) return 'Migrate: {{situation}}\n';
   if (path.endsWith('prompts/phases/triage.md')) return 'Explain: {{reason}}\n\n{{person_actions}}\n';
+  if (path.endsWith('prompts/phases/learn.md')) return 'Learn from {{comments}}, into {{standards}}, not {{turned_down}}, not {{open_rules}}\n';
   const skill = /\/skills\/(.+)\/SKILL\.md$/.exec(path)?.[1];
   if (skill !== undefined) return `---\nname: ${skill}\ndescription: Do the ${skill} task.\n---\n\nHow to do it.\n`;
   const role = /\/agents\/(.+)\.md$/.exec(path)?.[1];
   if (role === undefined) return 'a prompt\n';
-  return `---\nname: ${role}\ndescription: The ${role}.\nread_only: ${role === 'reviewer'}\n---\n\nYou are the ${role}.\n`;
+  return `---\nname: ${role}\ndescription: The ${role}.\nread_only: ${role === 'reviewer' || role === 'learner'}\n---\n\nYou are the ${role}.\n`;
 }
 
 /** Validate without touching the disk. `read` stands in for the files of the teampack. */
@@ -61,7 +62,9 @@ describe('the example teampack', () => {
   it('loads from its folder, agent and skill files included', () => {
     expect(teampack.name).toBe('example');
     expect(teampack.file).toBe(`${EXAMPLE}/teampack.yaml`);
-    expect(Object.keys(teampack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer']);
+    expect(Object.keys(teampack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer', 'learner']);
+    expect(teampack.roles.learner!.readOnly).toBe(true);
+    expect(teampack.learn).toContain('{{comments}}');
     expect(teampack.roles.reviewer).toMatchObject({
       harness: 'claude-code',
       model: 'claude-fable-5-2',
@@ -216,8 +219,41 @@ describe('a wrong teampack refuses to load', () => {
     ]);
   });
 
+  it('wants a read-only learner and the learn prompt only with a teampack repository, and checks them whenever they are there', () => {
+    const noLearner = TEXT.replace(/\n {2}# The teampack learning job[\s\S]*?skills: \[\]\n/, '\n');
+    expect(noLearner).not.toContain('learner:');
+    const noPrompt = (path: string) => (path.endsWith('learn.md') ? undefined : files(path));
+    // Without a teampack repository, both may be left out.
+    expect(parseTeampack(noLearner, DIR, noPrompt).learn).toBeUndefined();
+    // With one, both are required.
+    const learningProblems = (text: string, read: (path: string) => string | undefined) => {
+      try {
+        parseTeampack(text, DIR, read, { learning: true });
+      } catch (error) {
+        if (error instanceof ConfigError) return error.problems.map((p) => `${p.path}: ${p.message}`);
+        throw error;
+      }
+      return [];
+    };
+    expect(learningProblems(noLearner, noPrompt)).toEqual([
+      'roles: no learner role; the runtime config names a teampack_repo, so the teampack learning job needs a read-only learner role and agents/learner.md',
+      `(prompts): no prompt file at ${DIR}/prompts/phases/learn.md; the runtime config names a teampack_repo, so the teampack learning job needs it`,
+    ]);
+    expect(learningProblems(TEXT, files)).toEqual([]);
+    // Checked whenever they are there: a learner that may change files, a prompt missing what it must hand over.
+    const writes = (path: string) =>
+      path.endsWith('agents/learner.md') ? '---\nname: learner\ndescription: Learns.\nread_only: false\n---\n\nLearn.\n' : path.endsWith('learn.md') ? 'Learn from {{comments}} for {{job}}.\n' : files(path);
+    expect(problems(TEXT, writes)).toEqual([
+      'roles.learner: may change files; the learner only reads, so its agent file must say read_only: true',
+      `(prompts): ${DIR}/prompts/phases/learn.md uses {{job}}, which the learn prompt is not given. It is given: comments, standards, turned_down, open_rules`,
+      `(prompts): ${DIR}/prompts/phases/learn.md does not use {{standards}}, which the learn prompt must hand to the agent`,
+      `(prompts): ${DIR}/prompts/phases/learn.md does not use {{turned_down}}, which the learn prompt must hand to the agent`,
+      `(prompts): ${DIR}/prompts/phases/learn.md does not use {{open_rules}}, which the learn prompt must hand to the agent`,
+    ]);
+  });
+
   it('wants the review prompt to hand over what to review and the earlier findings, and the fix prompt the findings to answer', () => {
-    const read = (path: string) => (path.includes('prompts/phases/') ? 'Do the work for {{job}}.\n' : files(path));
+    const read = (path: string) => (path.includes('prompts/phases/') && !path.endsWith('learn.md') ? 'Do the work for {{job}}.\n' : files(path));
     expect(problems(TEXT, read)).toEqual([
       `(prompts): ${DIR}/prompts/phases/implement.md does not use {{test_runs}}, which the implement prompt must hand to the agent`,
       `(prompts): ${DIR}/prompts/phases/build_repair.md does not use {{test_runs}}, which the build_repair prompt must hand to the agent`,

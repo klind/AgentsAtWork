@@ -60,10 +60,24 @@ export interface Job extends JobSnapshot {
   issueSynced: State | null;
   /** The email, in lower case, of the person whose agent logins run the job. Null when it names none. */
   person: string | null;
+  /**
+   * The teampack commit the job runs under, kept to its end (DESIGN.md section 14, item 11, decision
+   * (d)). Null while the teampack is a plain folder, and for a job that started while it was one.
+   */
+  teampackCommit: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;
   endedAt: string | null;
+}
+
+/** The teampack's repository as the runtimes last found it (DESIGN.md section 14, item 11, decision (h)). */
+export interface TeampackState {
+  goodCommit: string | null;
+  goodAt: string | null;
+  failedCommit: string | null;
+  failedReason: string | null;
+  failedAt: string | null;
 }
 
 export type LedgerKind = 'JobReceived' | 'Transition' | 'EffectExecuted' | 'EffectFailed' | 'EffectDeferred';
@@ -256,9 +270,13 @@ export class JobStore {
   readonly runnerId: string;
   private readonly leaseMs: number;
 
+  /**
+   * `policy` is the caps and switches every job runs under, or, with a teampack per job (DESIGN.md
+   * section 14, item 11), what gives them for the teampack commit a job runs under.
+   */
   constructor(
     private readonly db: Db,
-    private readonly policy: Policy,
+    private readonly policy: Policy | ((teampackCommit: string | null) => Policy),
     options: JobStoreOptions = {},
   ) {
     this.now = options.now ?? (() => new Date());
@@ -443,12 +461,70 @@ export class JobStore {
     return this.db.transaction().execute((trx) => this.applyIn(trx, jobId, event));
   }
 
+  /**
+   * The teampack's repository as the runtimes on this database last found it (DESIGN.md section 14,
+   * item 11, decision (h)), or null when nothing is known of `repo` yet.
+   */
+  async teampackState(repo: string): Promise<TeampackState | null> {
+    const row = await this.db.selectFrom('teampack_state').selectAll().where('id', '=', 1).executeTakeFirst();
+    if (!row || row.repo !== repo) return null;
+    return { goodCommit: row.good_commit, goodAt: row.good_at, failedCommit: row.failed_commit, failedReason: row.failed_reason, failedAt: row.failed_at };
+  }
+
+  /** `commit` of `repo` loaded: new jobs get it, and an older failure is no longer the newest. */
+  async teampackLoaded(repo: string, commit: string): Promise<void> {
+    const at = this.now().toISOString();
+    const values = { repo, good_commit: commit, good_at: at, failed_commit: null, failed_reason: null, failed_at: null };
+    await this.db
+      .insertInto('teampack_state')
+      .values({ id: 1, ...values })
+      .onConflict((conflict) => conflict.column('id').doUpdateSet(values))
+      .execute();
+  }
+
+  /** `commit` of `repo` did not load, for `reason`; the last good commit stays. */
+  async teampackFailed(repo: string, commit: string, reason: string): Promise<void> {
+    const at = this.now().toISOString();
+    const known = await this.teampackState(repo);
+    const values = {
+      repo,
+      good_commit: known?.goodCommit ?? null,
+      good_at: known?.goodAt ?? null,
+      failed_commit: commit,
+      failed_reason: reason,
+      failed_at: at,
+    };
+    await this.db
+      .insertInto('teampack_state')
+      .values({ id: 1, ...values })
+      .onConflict((conflict) => conflict.column('id').doUpdateSet(values))
+      .execute();
+  }
+
+  /**
+   * Give the job `commit` to run under, unless it already has one, and answer the one it now has
+   * (DESIGN.md section 14, item 11, decisions (d) and (i)): set once, so two runtimes never give one
+   * job two teampacks.
+   */
+  async keepTeampackCommit(jobId: string, commit: string): Promise<string> {
+    await this.db.updateTable('jobs').set({ teampack_commit: commit }).where('id', '=', jobId).where('teampack_commit', 'is', null).execute();
+    const row = await this.db.selectFrom('jobs').select('teampack_commit').where('id', '=', jobId).executeTakeFirst();
+    if (!row) throw new JobNotFoundError(jobId);
+    return row.teampack_commit ?? commit;
+  }
+
+  /** The teampack commits the jobs that have not ended run under, each once. */
+  async unfinishedTeampackCommits(): Promise<string[]> {
+    const rows = await this.db.selectFrom('jobs').select('teampack_commit').distinct().where('ended_at', 'is', null).where('teampack_commit', 'is not', null).execute();
+    return rows.map((row) => row.teampack_commit!);
+  }
+
   private async applyIn(trx: Trx, jobId: string, event: JobEvent): Promise<TransitionResult> {
     const row = await trx.selectFrom('jobs').selectAll().where('id', '=', jobId).executeTakeFirst();
     if (!row) throw new JobNotFoundError(jobId);
 
     const at = this.now().toISOString();
-    const result = transition(toJob(row), event, this.policy);
+    const result = transition(toJob(row), event, typeof this.policy === 'function' ? this.policy(row.teampack_commit) : this.policy);
     if (!result.accepted) {
       this.logger.info('event ignored', { jobId, state: row.state, event, why: result.why });
       return result;
@@ -1306,6 +1382,7 @@ function toJob(row: Selectable<JobsTable>): Job {
     issueNumber: row.issue_number,
     issueSynced: row.issue_synced as State | null,
     person: row.person,
+    teampackCommit: row.teampack_commit,
     version: row.version,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

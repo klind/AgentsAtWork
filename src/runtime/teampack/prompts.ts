@@ -59,11 +59,28 @@ export const PHASE_PROMPTS = {
 export type PhasePrompt = keyof typeof PHASE_PROMPTS;
 
 /**
+ * The prompt of the teampack learning job (DESIGN.md section 14, item 11, decision (f)), at
+ * `prompts/phases/learn.md`. Required only when the runtime config names a `teampack_repo`, and
+ * checked like the others whenever it is there. `comments` are the people's review comments since
+ * the last run, each with its id, its pull request, and its author; `standards` names every file
+ * under `standards/` with its heading; `turned_down` lists the rules people did not take, never to
+ * be proposed again; `open_rules` lists the rules already in the open pull request.
+ */
+export const LEARNING_PROMPTS = {
+  learn: ['comments', 'standards', 'turned_down', 'open_rules'],
+} as const;
+
+export type LearningPrompt = keyof typeof LEARNING_PROMPTS;
+
+/** Every prompt the runtime fills, by name, with the values each is given. */
+const ALL_PROMPTS: Record<PhasePrompt | LearningPrompt, readonly string[]> = { ...PHASE_PROMPTS, ...LEARNING_PROMPTS };
+
+/**
  * Placeholders a prompt must use, since the pipeline depends on the agent having been told: a
  * reviewer that is not shown its earlier findings raises them again, one not told what to review
  * reviews too much, and an engineer that is not told which findings to answer cannot answer them.
  */
-export const REQUIRED_PLACEHOLDERS: Partial<Record<PhasePrompt, readonly string[]>> = {
+export const REQUIRED_PLACEHOLDERS: Partial<Record<PhasePrompt | LearningPrompt, readonly string[]>> = {
   // An engineer not told how to run the tests ignores what the repository chose.
   implement: ['test_runs'],
   build_repair: ['test_runs'],
@@ -92,27 +109,34 @@ export const REQUIRED_PLACEHOLDERS: Partial<Record<PhasePrompt, readonly string[
   // A triage not given the reason has nothing to explain, and one not given what a person can do
   // makes up steps nothing reacts to.
   triage: ['reason', 'person_actions'],
+  // A learner not shown the comments has nothing to learn from, one not shown the standards cannot
+  // place a rule, and one not shown what was turned down or is already proposed proposes it again.
+  learn: ['comments', 'standards', 'turned_down', 'open_rules'],
 };
 
 /** The placeholders a prompt must use and does not. */
-export function missingPlaceholders(name: PhasePrompt, text: string): string[] {
+export function missingPlaceholders(name: PhasePrompt | LearningPrompt, text: string): string[] {
   const found = [...text.matchAll(PLACEHOLDER)].map((match) => match[1]!);
   return (REQUIRED_PLACEHOLDERS[name] ?? []).filter((placeholder) => !found.includes(placeholder));
 }
 
-type Values<P extends PhasePrompt> = Record<(typeof PHASE_PROMPTS)[P][number], string>;
+type Values<P extends PhasePrompt | LearningPrompt> = P extends PhasePrompt
+  ? Record<(typeof PHASE_PROMPTS)[P][number], string>
+  : P extends LearningPrompt
+    ? Record<(typeof LEARNING_PROMPTS)[P][number], string>
+    : never;
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
 /** The placeholders in a prompt that the runtime has no value for. A typo must not reach an agent as `{{jobb}}`. */
-export function unknownPlaceholders(name: PhasePrompt, text: string): string[] {
-  const known: readonly string[] = PHASE_PROMPTS[name];
+export function unknownPlaceholders(name: PhasePrompt | LearningPrompt, text: string): string[] {
+  const known: readonly string[] = ALL_PROMPTS[name];
   const found = [...text.matchAll(PLACEHOLDER)].map((match) => match[1]!);
   return [...new Set(found.filter((placeholder) => !known.includes(placeholder)))];
 }
 
 /** Fill a prompt's `{{placeholders}}`. A value is put in as it is, and is not searched for placeholders itself. */
-export function renderPrompt<P extends PhasePrompt>(_name: P, text: string, values: Values<P>): string {
-  const lookup: Record<string, string> = values;
+export function renderPrompt<P extends PhasePrompt | LearningPrompt>(_name: P, text: string, values: Values<P>): string {
+  const lookup = values as Record<string, string>;
   return text.replace(PLACEHOLDER, (whole, key: string) => lookup[key] ?? whole);
 }

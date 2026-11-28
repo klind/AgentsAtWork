@@ -28,6 +28,14 @@ roles:
     max_turns: 120
     timeout_min: 30
     skills: []
+  # The teampack learning job's one session a week: it reads people's review comments and
+  # proposes rules for standards/. Needed only when the runtime config names a teampack_repo.
+  learner:
+    harness: claude-code
+    model: claude-sonnet-5-5
+    max_turns: 30
+    timeout_min: 15
+    skills: []
 
 # Roles that run in the review loop. Add more for a multi-reviewer loop.
 reviewers: [reviewer]
