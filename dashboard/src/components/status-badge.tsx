@@ -17,7 +17,7 @@ const DOT: Record<Tone, string> = {
 export function ToneBadge({ tone, working = false, children, className }: { tone: Tone; working?: boolean; children: React.ReactNode; className?: string }) {
   return (
     <Badge variant="outline" className={cn('gap-1.5 rounded-md', className)}>
-      {working ? <LoaderCircle aria-label="at work" className="size-3 animate-spin text-muted-foreground" /> : <span aria-hidden className={cn('size-1.5 rounded-full', DOT[tone])} />}
+      {working ? <LoaderCircle aria-label="at work" className="size-3 animate-spin text-primary" /> : <span aria-hidden className={cn('size-1.5 rounded-full', DOT[tone])} />}
       {children}
     </Badge>
   );

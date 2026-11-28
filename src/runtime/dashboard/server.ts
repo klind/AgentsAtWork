@@ -51,6 +51,14 @@ const NO_SPEND: Spend = { costUsd: 0, tokens: 0, turns: 0 };
  * real has a row, and only the open pull request's states follow AwaitingCi, which a dry-run job
  * never leaves since its pull request is never asked about.
  */
+/**
+ * The address of the issue a job was taken from, which the dashboard links to (2026-11-28). The
+ * tracker is GitHub's issues, the only one there is, so it is built the way the effects build it.
+ */
+function issueUrl(job: { repo: string; issueNumber: number | null }): string | null {
+  return job.issueNumber === null ? null : `https://github.com/${job.repo}/issues/${job.issueNumber}`;
+}
+
 function dryRunEnded(job: { state: string }, opened: boolean): boolean {
   return job.state === 'AwaitingCi' && !opened;
 }
@@ -133,6 +141,7 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
         spend: spend.get(job.id) ?? NO_SPEND,
         undecidedFindings: undecided.get(job.id) ?? 0,
         dryRunEnded: dryRunEnded(job, opened.has(job.id)),
+        issueUrl: issueUrl(job),
       }));
       const waiting = (waits?.() ?? []).map((wait) => ({ account: wait.account, limit: wait.limit, until: wait.until.toISOString() }));
       return send(response, 200, { dryRun: config.dryRun, waiting, jobs });
@@ -146,7 +155,7 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
       const ledger = await store.ledger(id);
       const pullRequest = await store.pullRequestOf(id);
       return send(response, 200, {
-        job: { ...job, spend: spendOf(sessions), dryRunEnded: dryRunEnded(job, pullRequest !== null) },
+        job: { ...job, spend: spendOf(sessions), dryRunEnded: dryRunEnded(job, pullRequest !== null), issueUrl: issueUrl(job) },
         ledger,
         sessions,
         // What the job page shows beside the ledger: each review round, and every finding with

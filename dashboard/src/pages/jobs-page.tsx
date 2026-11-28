@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { PageHeader } from '@/components/app-shell';
+import { IssueLink } from '@/components/issue-link';
 import { JobActions } from '@/components/job-actions';
 import { Notice } from '@/components/notice';
 import { StateBadge, ToneBadge } from '@/components/status-badge';
@@ -80,7 +81,7 @@ export function JobsPage() {
                       {job.title ?? job.name}
                     </Link>
                     <div className="text-xs text-muted-foreground">
-                      {job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'} · {job.flow}
+                      <IssueLink job={job} /> · {job.flow}
                       {job.title !== null && <span className="font-mono"> · {job.name}</span>}
                     </div>
                   </TableCell>

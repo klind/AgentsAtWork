@@ -8,6 +8,7 @@ import { Sessions } from '@/components/job/sessions';
 import { Timeline } from '@/components/job/timeline';
 import { JobActions } from '@/components/job-actions';
 import { Notice } from '@/components/notice';
+import { IssueLink } from '@/components/issue-link';
 import { FactBadge, StateBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -86,7 +87,7 @@ export function JobPage() {
             <h1 className="flex flex-wrap items-baseline gap-x-3 text-xl font-semibold">
               <span className={cn(job.title === null && 'font-mono')}>{job.title ?? job.name}</span>
               <span className="text-base font-normal text-muted-foreground">
-                {job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'}
+                <IssueLink job={job} />
                 {job.title !== null && <span className="font-mono"> · {job.name}</span>}
               </span>
             </h1>

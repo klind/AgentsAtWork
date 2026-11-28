@@ -118,7 +118,7 @@ async function raw(call: Awaited<ReturnType<typeof serve>>['call'], path: string
 
 describe('a job at the end of a dry run', () => {
   it('is one waiting on CI with no pull request opened for real, in the list and on its own', async () => {
-    const dry = await scenario.job();
+    const dry = await scenario.job({ issueNumber: 41 });
     const real = await scenario.job();
     for (const job of [dry, real]) await scenario.inject(job.id, TO_AWAITING_CI);
     await scenario.store.pullRequestOpened(real.id, { repo: 'acme/api', number: 7, url: 'https://github.com/acme/api/pull/7', baseBranch: 'main', headBranch: 'agentsatwork/x', requiredChecks: ['build'] });
@@ -132,6 +132,10 @@ describe('a job at the end of a dry run', () => {
         ]),
       );
       const ended = async (id: string) => ((await call(`/jobs/${id}`)).json as { job: { dryRunEnded: boolean } }).job.dryRunEnded;
+      // Each job also names its issue's address, for the dashboard to link to.
+      const issueUrl = (id: string) => (listed as unknown as { id: string; issueUrl: string | null }[]).find((job) => job.id === id)!.issueUrl;
+      expect(issueUrl(dry.id)).toBe('https://github.com/acme/api/issues/41');
+      expect(issueUrl(real.id)).toBeNull();
       expect(await ended(dry.id)).toBe(true);
       expect(await ended(real.id)).toBe(false);
     } finally {

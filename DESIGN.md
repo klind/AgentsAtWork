@@ -1490,7 +1490,8 @@ alternative was to write the gap down and wait for container mode.
   outline buttons whose confirm dialog has the one red button (Kristian, 2026-11-28). Status
   colors are added in the theme's own style (a dark tint, colored text, a thin border): red for a
   job that needs a person, green for merged, yellow for warnings and dry run; a job in progress is
-  gray, so blue stays the color of what a person can do. The fonts are bundled with the dashboard,
+  gray, so blue stays the color of what a person can do, except the turning ring shown while the
+  runtime is at work on a job, which Kristian made blue on 2026-11-28. The fonts are bundled with the dashboard,
   never loaded from a font service. The alternatives were graphite with orange, with blue, and
   with orange for the brand and blue for activity. Built the same day (assumption 115), in the
   layout of shadcn's dashboard block.

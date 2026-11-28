@@ -30,6 +30,8 @@ export interface Job {
   spend: Spend;
   /** At the end of a dry run: waiting on CI for a pull request that was never opened. */
   dryRunEnded: boolean;
+  /** The issue the job was taken from, on GitHub. Null for a job from the inbox. */
+  issueUrl: string | null;
 }
 
 export interface ListedJob extends Job {

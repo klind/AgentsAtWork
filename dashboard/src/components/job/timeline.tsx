@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 import { Explanation } from '@/components/job/explanation';
 import { Button } from '@/components/ui/button';
 import type { JobDetail, LedgerEntry } from '@/lib/api';
@@ -18,7 +19,56 @@ interface TimelineProps {
  * session row opens its transcript, a review row its round; parks and failures are shown open.
  */
 export function Timeline({ data, openSession, openRound }: TimelineProps) {
-  const groups = timeline(data.ledger);
+  const [order, setOrder] = useLedgerOrder();
+  const oldestFirst = timeline(data.ledger);
+  // Newest first turns both the state changes and the work under each around.
+  const groups = order === 'oldest' ? oldestFirst : [...oldestFirst].reverse().map((group) => ({ ...group, work: [...group.work].reverse() }));
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex justify-end">
+        <div role="group" aria-label="Order of the ledger" className="inline-flex rounded-md border p-0.5 text-xs">
+          {(['oldest', 'newest'] as const).map((one) => (
+            <button
+              key={one}
+              type="button"
+              aria-pressed={order === one}
+              onClick={() => setOrder(one)}
+              className={cn('rounded px-2 py-0.5 text-muted-foreground hover:text-foreground', order === one && 'bg-muted text-foreground')}
+            >
+              {one === 'oldest' ? 'Oldest first' : 'Newest first'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <TimelineList groups={groups} data={data} openSession={openSession} openRound={openRound} />
+    </div>
+  );
+}
+
+type Order = 'oldest' | 'newest';
+const ORDER_KEY = 'agentsatwork-ledger-order';
+
+/** The order the person chose, remembered in this browser; oldest first until they choose. */
+function useLedgerOrder(): [Order, (order: Order) => void] {
+  const [order, setOrder] = useState<Order>(() => {
+    try {
+      return localStorage.getItem(ORDER_KEY) === 'newest' ? 'newest' : 'oldest';
+    } catch {
+      return 'oldest';
+    }
+  });
+  const choose = (next: Order) => {
+    setOrder(next);
+    try {
+      localStorage.setItem(ORDER_KEY, next);
+    } catch {
+      // A browser that keeps nothing still shows the order chosen until the page is left.
+    }
+  };
+  return [order, choose];
+}
+
+function TimelineList({ groups, data, openSession, openRound }: { groups: ReturnType<typeof timeline> } & TimelineProps) {
   return (
     <ol className="relative flex flex-col">
       {groups.map(({ change, work }, index) => {
