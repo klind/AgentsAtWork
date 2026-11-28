@@ -27,7 +27,7 @@ let hidden: string[];
 /** Whether systemd says the service runs. */
 let active: boolean;
 /** What the code host says, per token. */
-let host: { accounts: Record<string, string>; admitted: boolean; repoConfig: string | null; remote: string };
+let host: { accounts: Record<string, string>; admitted: boolean; repoConfig: string | null; remote: string; canPush?: boolean };
 
 const file = () => join(dir, 'agentsatwork.yaml');
 
@@ -69,7 +69,7 @@ const forge = (token: string): ForgeAdapter =>
       if (login === undefined) throw new ForgeError('Bad credentials');
       return { login };
     },
-    repository: async () => ({ defaultBranch: 'main', canPush: true, autoMergeAllowed: true }),
+    repository: async () => ({ defaultBranch: 'main', canPush: host.canPush ?? true, autoMergeAllowed: true }),
     admitted: async () => {
       if (!host.admitted) throw new ForgeError('HTTP 403: the token waits for approval');
     },
@@ -192,11 +192,21 @@ describe('agentsatwork setup', () => {
     await expect(setup()).rejects.toBeInstanceOf(SetupStop);
     // The new token is asked for hidden at once, with no visible question a token could be pasted into.
     expect(printed).not.toContain('Paste a new');
-    expect(printed.match(/Paste the coder's token here, or press Enter to stop \(it is not shown\): /g)).toHaveLength(2);
+    expect(printed.match(/Paste the coder's token here, then press Enter; it shows as stars \(Enter alone stops\): /g)).toHaveLength(2);
     expect(printed).toContain('FAIL  Identities  coder: the token is of reviewer-bot, and the coder is coder-bot');
     expect(printed).toContain("the coder's token reads only what anyone may read");
     expect(printed).toContain('Pending requests');
     // The second token was kept, so the next run checks it again without asking.
+    expect(readFileSync(join(dir, 'env'), 'utf8')).toContain('CODER_PAT=coder-token\n');
+  });
+
+  it('stops, keeping the token, when the coder account has no Write role, instead of asking for a new token', async () => {
+    answers = [...START, 'acme/api', 'coder-bot'];
+    hidden = ['coder-token', 'another-token'];
+    host.canPush = false;
+    await expect(setup()).rejects.toThrow("The coder's token is kept. Run setup again once that is done");
+    expect(printed).toContain('Give the coder account the Write role on this repository');
+    expect(hidden).toEqual(['another-token']);
     expect(readFileSync(join(dir, 'env'), 'utf8')).toContain('CODER_PAT=coder-token\n');
   });
 

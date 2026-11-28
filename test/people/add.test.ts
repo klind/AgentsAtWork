@@ -127,7 +127,7 @@ describe('agentsatwork people add', () => {
     expect(text).toContain('# Who opens issues.\npeople:\n  - { email: Dana@acme.example, github: Dana-Acme }\n');
     expect(config().people).toEqual([{ email: 'Dana@acme.example', github: 'Dana-Acme' }]);
     expect(printed).toContain('They run "claude setup-token".');
-    expect(printed).toContain('Paste the token (it is not shown): ');
+    expect(printed).toContain('Paste the token, then press Enter (it shows as stars): ');
   });
 
   it('installs nothing and lists nobody when the token does not work', async () => {

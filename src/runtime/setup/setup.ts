@@ -483,14 +483,14 @@ async function githubAccount(who: 'coder' | 'reviewer', draft: Draft, repo: stri
           .map(([name, level]) => `  ${PERMISSION_NAMES[name as keyof typeof PERMISSION_NAMES]}: ${level === 'write' ? 'Read and write' : 'Read-only'}`)
           .join('\n')}`,
       );
-      token = (await io.askHidden(`   Paste the ${who}'s token here, or press Enter to stop (it is not shown): `)).trim();
+      token = (await io.askHidden(`   Paste the ${who}'s token here, then press Enter; it shows as stars (Enter alone stops): `)).trim();
       if (token === '') throw new SetupStop(`No token was given. Run setup again once the ${who}'s token is made.`);
       setSecret(secrets, variable, token);
     }
     const problem = await accountProblem(who, login, token, repo, draft, deps);
     if (problem === null) break;
     io.out(render([problem.line]));
-    if (!problem.newToken) throw new SetupStop('Run setup again once that is done.');
+    if (!problem.newToken) throw new SetupStop(`The ${who}'s token is kept. Run setup again once that is done; it checks the token again without asking.`);
     // Straight to the hidden prompt: a visible yes-or-no question here had a token pasted into it,
     // which printed the token on the screen.
     token = undefined;
@@ -530,9 +530,12 @@ async function accountProblem(who: 'coder' | 'reviewer', login: string, token: s
   }
   const line = who === 'reviewer' ? await reviewerAccess(repo, forge) : (await coderAccess(repo, forge)).line;
   if (line.passed) return null;
-  // A token waiting for an organization owner's approval is right; only the owner can let it in.
+  // A token waiting for an organization owner's approval is right; only the owner can let it in. An
+  // account without the Write role is fixed on the repository, not with a new token, and its token
+  // is kept for the next run to check again.
   const waiting = line.found.includes('reads only what anyone may read');
-  return { line: { ...line, found: `${who}: ${line.found}` }, newToken: !waiting };
+  const role = line.found.includes('may not push') || line.found.includes('has no write access');
+  return { line: { ...line, found: `${who}: ${line.found}` }, newToken: !waiting && !role };
 }
 
 /**

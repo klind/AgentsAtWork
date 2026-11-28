@@ -361,7 +361,8 @@ async function submit(file: string, values: Values, io: Io): Promise<string> {
 
 /**
  * One line typed in the terminal without showing it, for a token: the terminal is put in raw mode
- * and nothing typed is echoed. Backspace takes a character back; Ctrl-C ends with nothing.
+ * and each character typed or pasted shows as a star. Backspace takes a character back; Ctrl-C
+ * ends with nothing.
  */
 async function askHiddenInTerminal(question: string): Promise<string> {
   const input = process.stdin;
@@ -386,8 +387,14 @@ async function askHiddenInTerminal(question: string): Promise<string> {
             resolve('');
             return;
           }
-          if (char === '\u007f' || char === '\b') typed = typed.slice(0, -1);
-          else typed += char;
+          // A star for each character, so a paste is seen to arrive; the token itself is never shown.
+          if (char === '\u007f' || char === '\b') {
+            if (typed.length > 0) process.stdout.write('\b \b');
+            typed = typed.slice(0, -1);
+          } else if (char >= ' ') {
+            typed += char;
+            process.stdout.write('*');
+          } else typed += char;
         }
       };
       input.on('data', onData);

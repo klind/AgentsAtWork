@@ -115,7 +115,7 @@ async function install(person: Person, harness: HarnessAdapter, base: Record<str
   try {
     if (harness.login.kind === 'token') {
       io.out(`  Ask ${person.email} for their token. ${harness.login.how}\n`);
-      const token = (await io.askHidden('  Paste the token (it is not shown): ')).trim();
+      const token = (await io.askHidden('  Paste the token, then press Enter (it shows as stars): ')).trim();
       if (token === '') throw new PeopleError(`No token was given; nothing of ${person.email}'s ${harness.id} login changed.`);
       harness.login.save(staging, token);
     } else {
