@@ -222,6 +222,14 @@ describe('sessions', () => {
     expect(third.job.reason).toBe('cap reached: session_recoveries');
   });
 
+  it('resumes a session a restart cut off without using a recovery, however often', () => {
+    const restarted: JobEvent = { type: 'SessionInterrupted', restart: true };
+    const third = drive(newJob({ state: 'Implementing' }), [restarted, restarted, restarted]);
+    expect(third.job.state).toBe('Implementing');
+    expect(third.job.counters.session_recoveries).toBe(0);
+    expect(third.effects).toEqual([{ kind: 'recover-session', mode: 'resume-or-restart' }]);
+  });
+
   it('ignores session events in states that run no session', () => {
     const result = transition(newJob({ state: 'AwaitingCi' }), { type: 'SessionInterrupted' }, DEFAULT_POLICY);
     expect(result.accepted).toBe(false);

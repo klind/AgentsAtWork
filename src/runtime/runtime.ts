@@ -459,10 +459,15 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     teampack,
     address: { host: config.dashboard.host, port },
     async stop() {
+      // First, before anything can settle: from here no job moves, and a session that ends is kept
+      // as cut off by this stop, so the next start resumes it without using the job's recoveries.
+      store.beginStop();
       stopped = true;
       clearTimeout(timer);
+      // The work under way is ended at once, not waited for: a session can run for an hour, and a
+      // restart for a config change should not. What was cut off runs again at the next start.
+      for (const jobId of scheduler.busy()) abort?.(jobId);
       await running;
-      // Work under way is let finish, so no session is cut off by an orderly stop.
       await scheduler.idle();
       await loginRound;
       server.closeAllConnections();

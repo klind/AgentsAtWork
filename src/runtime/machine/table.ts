@@ -61,6 +61,11 @@ const underCap = (counter: Counter): Guard => ({
   test: ({ job, policy }) => job.counters[counter] < policy.caps[counter],
 });
 
+const byRestart: Guard = {
+  name: 'cut off by a restart of the runtime',
+  test: ({ event }) => event.type === 'SessionInterrupted' && event.restart === true,
+};
+
 const atCap = (counter: Counter): Guard => ({
   name: `${counter} at cap`,
   test: ({ job, policy }) => job.counters[counter] === policy.caps[counter],
@@ -412,6 +417,13 @@ function shared(state: State): RuleMap {
   }
   if (SESSION_STATES.has(state)) {
     rules.SessionInterrupted = [
+      // An orderly stop of the runtime (a restart after a config change, an update) is not the
+      // job's trouble, so it uses no recovery (decided by Kristian on 2026-11-28).
+      {
+        when: [byRestart],
+        to: state,
+        effects: () => [{ kind: 'recover-session', mode: 'resume-or-restart' }],
+      },
       {
         when: [underCap('session_recoveries')],
         to: state,

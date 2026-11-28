@@ -87,7 +87,8 @@ export type JobEvent =
   | { type: 'PullRequestMerged' }
   | { type: 'PullRequestClosed' }
   // Sessions
-  | { type: 'SessionInterrupted' }
+  // `restart`: the runtime itself stopped on purpose while the session ran; that uses no recovery.
+  | { type: 'SessionInterrupted'; restart?: true }
   | { type: 'RateLimited'; resetAt: string }
   // Bound to every non-terminal state
   | { type: 'Fault'; reason: string }

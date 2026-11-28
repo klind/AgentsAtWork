@@ -177,8 +177,11 @@ agentsatwork start      # run in the foreground until SIGINT or SIGTERM
 ```
 
 `start` logs every setting in use (never a secret), opens the database and applies its migrations,
-then runs the scheduler and the dashboard. On SIGINT or SIGTERM it lets the work under way finish,
-which can be sessions of many minutes, then closes the dashboard and the database and exits 0. It
+then runs the scheduler and the dashboard. On SIGINT or SIGTERM it ends the work under way at once
+and keeps it as cut off by the stop, then closes the dashboard and the database and exits 0. At
+the next start each cut-off session is resumed, without using the job's `session_recoveries`; a
+crash or a killed runtime still uses them. The service file setup writes has `KillMode=mixed`, so
+systemd signals the runtime alone and the runtime ends its own sessions. It
 exits 1 with the reason when it cannot start as configured, and 2 on wrong usage. There is no
 background mode: under systemd or another service manager, run the same command with `--config`.
 

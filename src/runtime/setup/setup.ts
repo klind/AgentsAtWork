@@ -644,8 +644,11 @@ export function unitFile(config: Config, deps: Pick<SetupDeps, 'command' | 'envi
     `ExecStart=${deps.command[0]} ${deps.command[1]} start --config ${config.file}`,
     'Restart=on-failure',
     'RestartSec=10',
-    // A stop lets the sessions under way finish; one still going after this is recovered at the next start.
-    'TimeoutStopSec=15min',
+    // A stop signals the runtime alone, which ends its own sessions and keeps them as cut off by the
+    // stop; were systemd to signal the sessions too, they would end first and count as failed.
+    // Anything still running after the timeout is killed and recovered at the next start.
+    'KillMode=mixed',
+    'TimeoutStopSec=60',
     '',
     '[Install]',
     'WantedBy=multi-user.target',

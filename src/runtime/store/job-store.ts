@@ -224,6 +224,19 @@ export class JobNotFoundError extends Error {
 /** How a run is marked that the runtime died under. */
 export const INTERRUPTED = 'interrupted';
 
+/**
+ * How a run is marked that an orderly stop of the runtime cut off. While the runtime stops, the run
+ * keeps no end time, so the next start recovers it; this mark says the recovery is not the job's.
+ */
+export const STOPPED = 'stopped';
+
+/** A job's progress is not written once the runtime has begun to stop: the next start takes it up. */
+export class RuntimeStopping extends Error {
+  constructor() {
+    super('the runtime is stopping; the work under way is taken up at the next start');
+  }
+}
+
 /** The effect kinds that run agent sessions. A session that was cut off was running for one of these. */
 const SESSION_EFFECTS = ['session', 'review', 'recover-session'];
 
@@ -269,6 +282,7 @@ export class JobStore {
   private readonly logger: Logger;
   readonly runnerId: string;
   private readonly leaseMs: number;
+  private stopping = false;
 
   /**
    * `policy` is the caps and switches every job runs under, or, with a teampack per job (DESIGN.md
@@ -284,6 +298,16 @@ export class JobStore {
     this.logger = options.logger ?? stdoutLogger;
     this.runnerId = options.runnerId ?? LOCAL_RUNNER;
     this.leaseMs = options.leaseMs ?? LEASE_MS;
+  }
+
+  /**
+   * Called first when the runtime stops on purpose (a restart, an update). From then on no job
+   * moves: no event is applied and no effect is settled, and a session that ends keeps no end time,
+   * marked as stopped. What was under way is still pending at the next start, and a cut-off session
+   * is recovered there without using the job's session recoveries (decided by Kristian on 2026-11-28).
+   */
+  beginStop(): void {
+    this.stopping = true;
   }
 
   private leaseUntil(): string {
@@ -520,7 +544,8 @@ export class JobStore {
   }
 
   private async applyIn(trx: Trx, jobId: string, event: JobEvent): Promise<TransitionResult> {
-    const row = await trx.selectFrom('jobs').selectAll().where('id', '=', jobId).executeTakeFirst();
+    if (this.stopping) throw new RuntimeStopping();
+    const row =await trx.selectFrom('jobs').selectAll().where('id', '=', jobId).executeTakeFirst();
     if (!row) throw new JobNotFoundError(jobId);
 
     const at = this.now().toISOString();
@@ -660,6 +685,16 @@ export class JobStore {
       const row = await trx.selectFrom('sessions').selectAll().where('transcript_path', '=', transcriptPath).executeTakeFirst();
       if (!row) return;
       const ended = row.ended_at !== null;
+      // Cut off by the runtime's own stop: the figures are kept, the end is not, so the next start
+      // recovers the run, and the mark says it was a restart.
+      if (this.stopping && !ended) {
+        await trx
+          .updateTable('sessions')
+          .set({ cost_usd: larger(row.cost_usd, figures.costUsd), tokens: larger(row.tokens, figures.tokens), turns: Math.max(row.turns, figures.turns), error_kind: STOPPED })
+          .where('transcript_path', '=', transcriptPath)
+          .execute();
+        return;
+      }
       await trx
         .updateTable('sessions')
         .set({
@@ -693,10 +728,13 @@ export class JobStore {
     const open = await this.db
       .selectFrom('sessions')
       .innerJoin('jobs', 'jobs.id', 'sessions.job_id')
-      .select(['sessions.job_id', 'sessions.label', 'sessions.pid', 'sessions.process_started_at'])
+      .select(['sessions.job_id', 'sessions.label', 'sessions.pid', 'sessions.process_started_at', 'sessions.error_kind'])
       .where('sessions.ended_at', 'is', null)
       .where((eb) => eb.or([eb('jobs.runner_id', 'is', null), eb('jobs.runner_id', '=', this.runnerId)]))
       .execute();
+    // Only when every open run of a job was cut off by an orderly stop is it a restart; anything
+    // else (a crash, a killed runtime) is recovered as before, within the job's cap.
+    const restarted = (jobId: string) => open.filter((run) => run.job_id === jobId).every((run) => run.error_kind === STOPPED);
     for (const run of open) {
       if (!endLeftover || run.pid === null || run.process_started_at === null) continue;
       const ended = await endLeftover({ pid: run.pid, startedAt: run.process_started_at });
@@ -704,10 +742,11 @@ export class JobStore {
     }
     const jobIds = [...new Set(open.map((run) => run.job_id))];
     for (const jobId of jobIds) {
+      const restart = restarted(jobId);
       await this.db.transaction().execute(async (trx) => {
         await trx
           .updateTable('sessions')
-          .set({ ended_at: at, is_error: 1, error_kind: INTERRUPTED })
+          .set({ ended_at: at, is_error: 1, error_kind: restart ? STOPPED : INTERRUPTED })
           .where('job_id', '=', jobId)
           .where('ended_at', 'is', null)
           .execute();
@@ -717,9 +756,10 @@ export class JobStore {
         const cut = await trx.selectFrom('effects').selectAll().where('job_id', '=', jobId).where('status', '=', 'pending').where('kind', 'in', SESSION_EFFECTS).execute();
         for (const effect of cut) {
           await trx.updateTable('effects').set({ status: 'done', executed_at: at }).where('id', '=', effect.id).execute();
-          await appendLedger(trx, jobId, at, { kind: 'EffectExecuted', detail: { effect: effect.id, kind: effect.kind, interrupted: 'the runtime stopped while a session was running' } });
+          const why = restart ? 'the runtime was restarted while a session was running' : 'the runtime stopped while a session was running';
+          await appendLedger(trx, jobId, at, { kind: 'EffectExecuted', detail: { effect: effect.id, kind: effect.kind, interrupted: why } });
         }
-        await this.applyIn(trx, jobId, { type: 'SessionInterrupted' });
+        await this.applyIn(trx, jobId, restart ? { type: 'SessionInterrupted', restart: true } : { type: 'SessionInterrupted' });
       });
     }
     return jobIds;
@@ -1250,6 +1290,8 @@ export class JobStore {
   }
 
   async effectSucceeded(effect: PendingEffect, detail: Record<string, unknown> = {}): Promise<void> {
+    // Stays pending once the runtime stops, and runs again at the next start: effects are idempotent.
+    if (this.stopping) return;
     const at = this.now().toISOString();
     await this.db.transaction().execute(async (trx) => {
       const done = await trx
@@ -1268,6 +1310,8 @@ export class JobStore {
 
   /** Retry with backoff up to the cap, then park the job with the error as the reason. */
   async effectFailed(effect: PendingEffect, error: unknown): Promise<void> {
+    // A failure while the runtime stops is most likely the stop itself; it spends no attempt.
+    if (this.stopping) return;
     const now = this.now();
     const at = now.toISOString();
     const message = error instanceof Error ? error.message : String(error);

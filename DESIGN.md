@@ -1686,7 +1686,14 @@ the foreground, until it is interrupted. There is no background mode; a service 
 systemd runs the same command, with `--config` naming the file. On start it logs every setting in
 use, never a secret. On SIGINT or SIGTERM it finishes the scheduler pass in progress, closes the
 dashboard and the database, and exits 0. It exits 1 when it cannot start as configured, with the
-reason and the fix, and 2 on wrong usage.
+reason and the fix, and 2 on wrong usage. Decided by Kristian on 2026-11-28, after a restart on
+the trial server cut off a plan session that then parked the job and paid for a triage: an
+orderly stop ends the work under way at once instead of waiting for it, applies no event and
+settles no effect from then on, and keeps a cut-off session open with the mark `stopped`; the
+next start resumes it through `SessionInterrupted` with `restart`, which uses none of the job's
+`session_recoveries`, while a crash still does. The service file has `KillMode=mixed`, so systemd
+signals the runtime alone. The alternative was counting a restart like a crash, which parks a
+healthy job after a few restarts.
 
 As built in M0, the runtime ran dry only, and every effect was logged and marked done without
 anything happening; a job moved when an event was injected. Since 2026-10-04 `agentsatwork start`
