@@ -26,6 +26,8 @@ export interface Job {
   updatedAt: string;
   endedAt: string | null;
   spend: Spend;
+  /** At the end of a dry run: waiting on CI for a pull request that was never opened. */
+  dryRunEnded: boolean;
 }
 
 export interface ListedJob extends Job {

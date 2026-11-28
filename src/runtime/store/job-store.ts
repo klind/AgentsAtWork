@@ -855,6 +855,12 @@ export class JobStore {
     return row ? toPullRequest(row) : null;
   }
 
+  /** The jobs with a pull request opened for real. A dry-run pull request has no row. */
+  async withPullRequest(): Promise<Set<string>> {
+    const rows = await this.db.selectFrom('pull_requests').select('job_id').execute();
+    return new Set(rows.map((row) => row.job_id));
+  }
+
   /** The pull requests to watch: those of jobs that have not ended, oldest first. */
   async watchedPullRequests(): Promise<{ job: Job; pullRequest: JobPullRequest }[]> {
     const rows = await this.db

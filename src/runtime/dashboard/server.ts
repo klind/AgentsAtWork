@@ -45,6 +45,16 @@ export interface DashboardDeps {
 
 const NO_SPEND: Spend = { costUsd: 0, tokens: 0, turns: 0 };
 
+/**
+ * Whether a job has come to the end of a dry run (decided by Kristian, 2026-11-28): waiting on CI
+ * for a pull request that was never opened, so nothing comes after. Only a pull request opened for
+ * real has a row, and only the open pull request's states follow AwaitingCi, which a dry-run job
+ * never leaves since its pull request is never asked about.
+ */
+function dryRunEnded(job: { state: string }, opened: boolean): boolean {
+  return job.state === 'AwaitingCi' && !opened;
+}
+
 /** A request the caller got wrong. The message is sent back as it is. */
 class RequestError extends Error {
   constructor(
@@ -117,7 +127,13 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
       const spend = await store.spendByJob();
       // How many findings nobody fixed wait for a person's decision, per merged job (decided 2026-11-21).
       const undecided = await store.undecidedFindings();
-      const jobs = (await store.list()).map((job) => ({ ...job, spend: spend.get(job.id) ?? NO_SPEND, undecidedFindings: undecided.get(job.id) ?? 0 }));
+      const opened = await store.withPullRequest();
+      const jobs = (await store.list()).map((job) => ({
+        ...job,
+        spend: spend.get(job.id) ?? NO_SPEND,
+        undecidedFindings: undecided.get(job.id) ?? 0,
+        dryRunEnded: dryRunEnded(job, opened.has(job.id)),
+      }));
       const waiting = (waits?.() ?? []).map((wait) => ({ account: wait.account, limit: wait.limit, until: wait.until.toISOString() }));
       return send(response, 200, { dryRun: config.dryRun, waiting, jobs });
     }
@@ -128,15 +144,16 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
       const job = await store.get(id);
       const sessions = await store.sessions(id);
       const ledger = await store.ledger(id);
+      const pullRequest = await store.pullRequestOf(id);
       return send(response, 200, {
-        job: { ...job, spend: spendOf(sessions) },
+        job: { ...job, spend: spendOf(sessions), dryRunEnded: dryRunEnded(job, pullRequest !== null) },
         ledger,
         sessions,
         // What the job page shows beside the ledger: each review round, and every finding with
         // the engineer's latest answer.
         rounds: reviewRounds(ledger),
         findings: await store.findings(id),
-        pullRequest: await store.pullRequestOf(id),
+        pullRequest,
       });
     }
     case 'GET /jobs/:id/diff': {

@@ -116,6 +116,30 @@ async function raw(call: Awaited<ReturnType<typeof serve>>['call'], path: string
   return { status: response.status, type: response.headers.get('content-type'), cache: response.headers.get('cache-control') };
 }
 
+describe('a job at the end of a dry run', () => {
+  it('is one waiting on CI with no pull request opened for real, in the list and on its own', async () => {
+    const dry = await scenario.job();
+    const real = await scenario.job();
+    for (const job of [dry, real]) await scenario.inject(job.id, TO_AWAITING_CI);
+    await scenario.store.pullRequestOpened(real.id, { repo: 'acme/api', number: 7, url: 'https://github.com/acme/api/pull/7', baseBranch: 'main', headBranch: 'agentsatwork/x', requiredChecks: ['build'] });
+    const { call, close } = await serve();
+    try {
+      const listed = (await call('/jobs')).json.jobs as { id: string; state: string; dryRunEnded: boolean }[];
+      expect(listed.filter((job) => job.id === dry.id || job.id === real.id).map((job) => [job.id, job.state, job.dryRunEnded])).toEqual(
+        expect.arrayContaining([
+          [dry.id, 'AwaitingCi', true],
+          [real.id, 'AwaitingCi', false],
+        ]),
+      );
+      const ended = async (id: string) => ((await call(`/jobs/${id}`)).json as { job: { dryRunEnded: boolean } }).job.dryRunEnded;
+      expect(await ended(dry.id)).toBe(true);
+      expect(await ended(real.id)).toBe(false);
+    } finally {
+      await close();
+    }
+  });
+});
+
 describe('resuming a parked job from the dashboard', () => {
   it("refuses with the guard's reason, and leaves the job parked, while the guard says nothing is new", async () => {
     const job = await scenario.job();

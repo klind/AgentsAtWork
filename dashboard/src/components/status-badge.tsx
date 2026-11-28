@@ -23,9 +23,9 @@ export function ToneBadge({ tone, working = false, children, className }: { tone
   );
 }
 
-export function StateBadge({ state }: { state: string }) {
+export function StateBadge({ state, dryRunEnded = false }: { state: string; dryRunEnded?: boolean }) {
   return (
-    <ToneBadge tone={stateTone(state)} working={isWorking(state)}>
+    <ToneBadge tone={stateTone(state)} working={isWorking(state, dryRunEnded)}>
       {stateName(state)}
     </ToneBadge>
   );

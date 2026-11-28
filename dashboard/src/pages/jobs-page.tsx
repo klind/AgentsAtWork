@@ -9,11 +9,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { usePoll } from '@/hooks/use-poll';
 import type { JobList, ListedJob } from '@/lib/api';
 import { ago, clock, money, plural, time } from '@/lib/format';
-import { isEnded } from '@/lib/states';
+import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
 
 /** Why a job is shown as waiting: its reason, or the findings of a merged job that wait for a decision. */
 function why(job: ListedJob): string | null {
   if (job.reason) return job.reason;
+  if (job.dryRunEnded) return DRY_RUN_ENDED;
   const undecided = job.undecidedFindings;
   return undecided > 0 ? `${plural(undecided, 'unfixed finding', 'unfixed findings')} to file or dismiss` : null;
 }
@@ -24,7 +25,7 @@ export function JobsPage() {
   const [refusal, setRefusal] = useState<string | null>(null);
   const jobs = data?.jobs ?? [];
   const parked = jobs.filter((job) => job.state === 'NeedsHuman').length;
-  const running = jobs.filter((job) => !isEnded(job.state) && job.state !== 'NeedsHuman').length;
+  const running = jobs.filter((job) => !isEnded(job.state) && job.state !== 'NeedsHuman' && !job.dryRunEnded).length;
   const merged = jobs.filter((job) => job.state === 'Merged').length;
   const spent = jobs.reduce((sum, job) => sum + job.spend.costUsd, 0);
 
@@ -79,7 +80,7 @@ export function JobsPage() {
                     <div className="text-xs text-muted-foreground">{job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'} · {job.flow}</div>
                   </TableCell>
                   <TableCell>
-                    <StateBadge state={job.state} />
+                    <StateBadge state={job.state} dryRunEnded={job.dryRunEnded} />
                   </TableCell>
                   <TableCell className="text-muted-foreground">{job.repo}</TableCell>
                   <TableCell className="text-right tabular-nums">{money(job.spend.costUsd)}</TableCell>

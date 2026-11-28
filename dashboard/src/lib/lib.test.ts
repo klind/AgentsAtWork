@@ -80,7 +80,9 @@ describe('a state as the dashboard shows it', () => {
   });
 
   it('turns while the runtime works on the job, and not while it waits on a person or has ended', () => {
-    expect(['Implementing', 'AwaitingCi', 'Reviewing'].map(isWorking)).toEqual([true, true, true]);
-    expect(['NeedsHuman', 'AwaitingApproval', 'Merged', 'Cancelled'].map(isWorking)).toEqual([false, false, false, false]);
+    expect(['Implementing', 'AwaitingCi', 'Reviewing'].map((state) => isWorking(state))).toEqual([true, true, true]);
+    expect(['NeedsHuman', 'AwaitingApproval', 'Merged', 'Cancelled'].map((state) => isWorking(state))).toEqual([false, false, false, false]);
+    // A dry run ends waiting on CI for a pull request that was never opened.
+    expect(isWorking('AwaitingCi', true)).toBe(false);
   });
 });

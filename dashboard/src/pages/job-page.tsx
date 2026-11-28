@@ -16,7 +16,7 @@ import { usePoll } from '@/hooks/use-poll';
 import { jobPath, type JobDetail } from '@/lib/api';
 import { ago, clock, money, plural, time, tokens, webUrl } from '@/lib/format';
 import { lastExplanation } from '@/lib/ledger';
-import { isEnded } from '@/lib/states';
+import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
 
 type Tab = 'timeline' | 'review' | 'sessions';
 
@@ -87,7 +87,7 @@ export function JobPage() {
               <span className="text-base font-normal text-muted-foreground">{job.issueNumber !== null ? `issue #${job.issueNumber}` : 'from the inbox'}</span>
             </h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <StateBadge state={job.state} />
+              <StateBadge state={job.state} dryRunEnded={job.dryRunEnded} />
               <FactBadge>{job.repo}</FactBadge>
               <FactBadge>{job.flow}</FactBadge>
               <FactBadge>{job.approvalRequired ? 'approval required' : 'no approval'}</FactBadge>
@@ -113,6 +113,7 @@ export function JobPage() {
         </div>
 
         {job.reason && !explanation && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
+        {job.dryRunEnded && !job.reason && <Notice tone="warn">{DRY_RUN_ENDED}</Notice>}
 
         {explanation && (
           <Card className="border-status-bad/40">

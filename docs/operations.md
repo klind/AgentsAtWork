@@ -336,7 +336,9 @@ JSON calls on to the runtime. There is no default address: the runtime's is its 
 The page at `/dashboard` lists every job with its state, spend, turns, and what it waits on, and
 refreshes every two seconds. A state's dot is red when the job needs a person, yellow when it waits
 on someone else, and green once merged; while the runtime is at work on the job (a session, a gate,
-or waiting on CI) a turning ring takes the dot's place. Above the list are the counts of jobs that need a person, are in
+or waiting on CI) a turning ring takes the dot's place. A dry-run job ends waiting on CI for a pull
+request that was never opened, so nothing comes after: it does not turn, is not counted as in
+progress, and its Waiting on column says so; cancel it when you are done looking. Above the list are the counts of jobs that need a person, are in
 progress, and have merged, and what every job has spent. Its buttons:
 
 - **Approve** and **Decline** on a job in `AwaitingApproval`. Approve opens the pull request;

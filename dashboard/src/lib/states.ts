@@ -54,6 +54,9 @@ export function isEnded(state: string): boolean {
  * Whether the runtime is at work on the job: a session, a gate, or waiting on CI, which it watches
  * itself. Not while the job waits on a person (red or yellow), and not once it has ended.
  */
-export function isWorking(state: string): boolean {
-  return stateTone(state) === 'idle' && !isEnded(state);
+export function isWorking(state: string, dryRunEnded = false): boolean {
+  return stateTone(state) === 'idle' && !isEnded(state) && !dryRunEnded;
 }
+
+/** What a job at the end of a dry run waits on: nothing (decided by Kristian, 2026-11-28). */
+export const DRY_RUN_ENDED = 'Dry run: the pull request was not opened, so nothing comes after this. Cancel the job when you are done looking.';
