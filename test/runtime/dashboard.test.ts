@@ -9,6 +9,7 @@ import type { HarnessAdapter } from '../../src/adapters/harness/harness.js';
 import type { Config } from '../../src/runtime/config/config.js';
 import { createDashboard, type DashboardDeps } from '../../src/runtime/dashboard/server.js';
 import { silentLogger } from '../../src/runtime/log.js';
+import { BUILT_PAGE, fakeDashboardBuild } from '../support/dashboard-build.js';
 import { TO_AWAITING_CI } from '../support/drive.js';
 import { Scenario } from '../support/scenario.js';
 
@@ -38,15 +39,81 @@ afterEach(() => scenario.close());
 
 /** A dashboard over the scenario's store, listening on a free port, and a way to call it. */
 async function serve(changes: Partial<DashboardDeps> = {}) {
-  const server = createDashboard({ config: CONFIG, store: scenario.store, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', ...changes });
+  const server = createDashboard({ config: CONFIG, store: scenario.store, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', dashboardDir: fakeDashboardBuild(), ...changes });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
   const call = async (path: string, method = 'GET', payload?: unknown) => {
     const response = await fetch(`http://127.0.0.1:${port}${path}`, { method, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
     const type = response.headers.get('content-type') ?? '';
-    return { status: response.status, json: type.startsWith('application/json') ? ((await response.json()) as Record<string, unknown>) : {}, text: type.startsWith('text/html') ? await response.text() : '' };
+    return { url: response.url, status: response.status, json: type.startsWith('application/json') ? ((await response.json()) as Record<string, unknown>) : {}, text: type.startsWith('text/html') ? await response.text() : '' };
   };
   return { call, close: () => new Promise((done) => server.close(done)) };
+}
+
+/** The dashboard as `npm run build` writes it, served by the runtime (decided 2026-11-28). */
+describe('the built dashboard', () => {
+  it('serves its page at every address the runtime links to', async () => {
+    const { call, close } = await serve();
+    try {
+      for (const path of ['/dashboard', '/dashboard/people', '/dashboard/jobs/1f0a9c2e-0000-4000-8000-000000000000']) {
+        expect(await call(path)).toMatchObject({ status: 200, text: BUILT_PAGE });
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  it('serves its assets with their type, kept by the browser since their names carry a hash', async () => {
+    const { call, close } = await serve();
+    try {
+      const { status, type, cache } = await raw(call, '/dashboard/assets/index-abc123.js');
+      expect({ status, type, cache }).toEqual({ status: 200, type: 'text/javascript; charset=utf-8', cache: 'public, max-age=31536000, immutable' });
+      expect((await raw(call, '/dashboard/assets/index-abc123.css')).type).toBe('text/css; charset=utf-8');
+    } finally {
+      await close();
+    }
+  });
+
+  it('serves nothing outside its assets folder, nor a file it does not know the type of', async () => {
+    const { call, close } = await serve();
+    try {
+      for (const path of ['/dashboard/assets/..%2Findex.html', '/dashboard/assets/.hidden.js', '/dashboard/assets/missing.js', '/dashboard/assets/index-abc123.exe', '/dashboard/assets/a/b.js']) {
+        expect((await call(path)).status).toBe(404);
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  it('says it is not built, and how to build it, when the folder holds no build', async () => {
+    const empty = mkdtempSync(join(tmpdir(), 'agentsatwork-no-dashboard-'));
+    const { call, close } = await serve({ dashboardDir: empty });
+    try {
+      const answer = await call('/dashboard');
+      expect(answer.status).toBe(503);
+      expect(answer.json.error).toBe(`the dashboard is not built: ${join(empty, 'index.html')} is missing. Run npm run build in the AgentsAtWork folder.`);
+    } finally {
+      await close();
+    }
+  });
+
+  it('asks for the access token before it serves a page or an asset', async () => {
+    const config = { ...CONFIG, dashboard: { accessToken: 'secret' } } as unknown as Config;
+    const { call, close } = await serve({ config });
+    try {
+      expect((await call('/dashboard')).status).toBe(401);
+      expect((await call('/dashboard/assets/index-abc123.js')).status).toBe(401);
+    } finally {
+      await close();
+    }
+  });
+});
+
+/** The status and headers of a call, for a file that is neither JSON nor a page. */
+async function raw(call: Awaited<ReturnType<typeof serve>>['call'], path: string) {
+  const answer = await call(path);
+  const response = await fetch(answer.url);
+  return { status: response.status, type: response.headers.get('content-type'), cache: response.headers.get('cache-control') };
 }
 
 describe('resuming a parked job from the dashboard', () => {
@@ -211,7 +278,7 @@ describe('the page of a job', () => {
     try {
       const page = await call(`/dashboard/jobs/${job.id}`);
       expect(page.status).toBe(200);
-      expect(page.text).toContain('<h2>Timeline</h2>');
+      expect(page.text).toBe(BUILT_PAGE);
       expect((await call(`/jobs/${job.id}`)).json).toMatchObject({ rounds: [{ round: 1, head, plan, requirements }], findings: [], pullRequest: null });
     } finally {
       await close();
@@ -312,7 +379,7 @@ describe('the People page', () => {
         { email: 'ola@acme.example', github: null, listed: false, today: { jobs: 1, costUsd: 0.5 } },
         { email: null, listed: false, today: zero, week: { jobs: 1, costUsd: 0.25 } },
       ]);
-      expect((await call('/dashboard/people')).text).toContain('<h1>People</h1>');
+      expect((await call('/dashboard/people')).text).toBe(BUILT_PAGE);
     } finally {
       await close();
     }

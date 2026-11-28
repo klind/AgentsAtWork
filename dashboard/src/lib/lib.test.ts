@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import type { LedgerEntry } from './api';
+import { splitDiff } from './diff';
+import { checkSaid, describedSaid, lastExplanation, timeline, workSaid } from './ledger';
+import { stateName, stateTone } from './states';
+
+/** What the dashboard reads out of the runtime's answers, ported from the pages it embedded before (2026-11-28). */
+
+let seq = 0;
+const entry = (kind: LedgerEntry['kind'], fields: Partial<LedgerEntry> = {}): LedgerEntry => ({ seq: ++seq, at: '2026-11-28T15:06:00Z', kind, eventType: null, from: null, to: null, detail: {}, ...fields });
+
+describe('a diff split per file', () => {
+  it('numbers each line on both sides, and keeps the path of a new file', () => {
+    const diff = ['diff --git a/a.ts b/a.ts', 'index 1..2 100644', '--- a/a.ts', '+++ b/a.ts', '@@ -3,2 +3,2 @@', ' keep', '-old', '+new', 'diff --git a/n.ts b/n.ts', 'new file mode 100644', '--- /dev/null', '+++ b/n.ts', '@@ -0,0 +1 @@', '+hello'].join('\n');
+    const files = splitDiff(diff);
+    expect(files.map((file) => file.path)).toEqual(['a.ts', 'n.ts']);
+    expect(files[0]!.rows).toEqual([
+      { kind: 'hunk', oldLine: null, newLine: null, text: '@@ -3,2 +3,2 @@' },
+      { kind: 'same', oldLine: 3, newLine: 3, text: 'keep' },
+      { kind: 'del', oldLine: 4, newLine: null, text: 'old' },
+      { kind: 'add', oldLine: null, newLine: 4, text: 'new' },
+    ]);
+    expect(files[1]!.rows[1]).toEqual({ kind: 'add', oldLine: null, newLine: 1, text: 'hello' });
+  });
+
+  it('says a binary file is one, and finds no file in an empty diff', () => {
+    expect(splitDiff('diff --git a/i.png b/i.png\nBinary files a/i.png and b/i.png differ')[0]!.rows).toEqual([{ kind: 'hunk', oldLine: null, newLine: null, text: 'A binary file.' }]);
+    expect(splitDiff('')).toEqual([]);
+  });
+});
+
+describe('the timeline', () => {
+  it('puts each piece of work under the state change its effect id names', () => {
+    const received = entry('JobReceived');
+    const moved = entry('Transition', { from: 'Received', to: 'PreparingWorktree' });
+    const preflight = entry('EffectExecuted', { detail: { kind: 'preflight', effect: 'job:1:0' } });
+    const worktree = entry('EffectExecuted', { detail: { kind: 'worktree', effect: 'job:2:0' } });
+    const unknown = entry('EffectFailed', { detail: { kind: 'odd', effect: 'nonsense' } });
+    expect(timeline([received, preflight, moved, worktree, unknown])).toEqual([
+      { change: received, work: [preflight] },
+      { change: moved, work: [worktree, unknown] },
+    ]);
+  });
+
+  it("shows the park's latest explanation only while it follows the park", () => {
+    const park = entry('Transition', { from: 'Generating', to: 'NeedsHuman' });
+    const triage = entry('EffectExecuted', { detail: { kind: 'triage', triage: { headline: 'Stopped by a restart', summary: 'Exit 143.' } } });
+    expect(lastExplanation([entry('JobReceived'), park, triage])).toEqual(triage.detail);
+    expect(lastExplanation([entry('JobReceived'), triage, park])).toBeNull();
+    expect(lastExplanation([entry('JobReceived')])).toBeNull();
+  });
+});
+
+describe('a piece of work in words', () => {
+  it('counts a review round\'s findings, names its sessions with their cost, and marks a failure', () => {
+    const review = entry('EffectExecuted', { detail: { kind: 'review', round: 2, findings: { reviewer: [{}, {}], security: [{}] }, sessions: [{ label: 'review', transcriptPath: '/t', costUsd: 0.5 }] } });
+    expect(workSaid(review)).toEqual({ words: 'review round 2: 3 findings review, $0.50', bad: false, links: [] });
+    expect(workSaid(entry('EffectFailed', { detail: { kind: 'push', error: 'rejected' } }))).toMatchObject({ words: 'push failed: rejected', bad: true });
+  });
+
+  it("says what became of the pull request's description", () => {
+    expect(describedSaid({ stopped: 'a person edited it' })).toEqual({ failed: true, words: 'no longer updated: a person edited it' });
+    expect(describedSaid({ unchanged: true, resumed: true })).toEqual({ failed: false, words: 'unchanged, updated again since its part was put back' });
+    expect(describedSaid({ described: true })).toEqual({ failed: false, words: 'updated' });
+  });
+
+  it('says what a check after the merge found, with links, and that one which could not run failed', () => {
+    expect(checkSaid({ kind: 'flaky-tests', gaveUp: 'no CI runs' })).toEqual({ failed: true, words: 'could not run: no CI runs', links: [] });
+    expect(checkSaid({ kind: 'flaky-tests', flaky: ['a'], issues: [{ scope: 'a', filed: 9, url: 'https://x/9' }] })).toEqual({ failed: false, words: '1 flaky test', links: [{ label: 'a: filed issue #9', url: 'https://x/9' }] });
+    expect(checkSaid({ kind: 'slow-tests', slow: [], timed: [1, 2] }).words).toBe('2 timed, none over its limit');
+  });
+});
+
+describe('a state as the dashboard shows it', () => {
+  it('is red when it needs a person, green when merged, and gray while in progress', () => {
+    expect([stateName('NeedsHuman'), stateTone('NeedsHuman')]).toEqual(['Needs a person', 'bad']);
+    expect(stateTone('Merged')).toBe('good');
+    expect(stateTone('Implementing')).toBe('idle');
+    expect(stateName('SomethingNew')).toBe('SomethingNew');
+  });
+});

@@ -9,9 +9,7 @@ import type { Logger } from '../log.js';
 import { spendOf, type Spend } from '../sessions/spend.js';
 import { DuplicateSpecError, JobNotFoundError, type JobStore, type NewJob } from '../store/job-store.js';
 import { diffOf, reviewRounds, transcriptOf, type JobViewDeps } from './job-view.js';
-import { JOB_PAGE } from './job-page.js';
-import { DASHBOARD_PAGE } from './page.js';
-import { PEOPLE_PAGE } from './people-page.js';
+import { dashboardAsset, dashboardPage, notBuilt, type StaticFile } from './static.js';
 import { lastLoginRound } from '../people/health.js';
 
 export interface DashboardDeps {
@@ -38,6 +36,11 @@ export interface DashboardDeps {
   fileIssue?: (repo: string, text: { title: string; body: string }) => Promise<{ number: number; url: string }>;
   /** The clock the People page counts today and the last days by. For tests. */
   now?: () => Date;
+  /**
+   * The folder of the built dashboard (decided 2026-11-28): `BUILT_DASHBOARD` in the runtime, a
+   * folder of their own in the tests. When it holds no build, every dashboard address says so.
+   */
+  dashboardDir: string;
 }
 
 const NO_SPEND: Spend = { costUsd: 0, tokens: 0, turns: 0 };
@@ -87,15 +90,28 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
   const parts = url.pathname.split('/').filter((part) => part !== '');
   const route = `${method} /${parts.map((part, index) => (isId(parts, index) ? ':id' : isSessionNumber(parts, index) ? ':n' : isFindingId(parts, index) ? ':finding' : part)).join('/')}`;
 
+  // The dashboard's built files: its scripts, styles, and fonts.
+  if (method === 'GET' && parts.length === 3 && parts[0] === 'dashboard' && parts[1] === 'assets') {
+    const asset = dashboardAsset(deps.dashboardDir, parts[2]!);
+    if (asset === null) throw new RequestError(404, `nothing at ${method} ${request.url}`);
+    return serveFile(response, asset);
+  }
+
   switch (route) {
     case 'GET /':
       response.writeHead(302, { Location: '/dashboard' }).end();
       return;
     case 'GET /healthz':
       return send(response, 200, { status: 'healthy' });
+    // Each page of the dashboard is the same built page; its own router draws the one asked for.
+    // These addresses are linked from notifications and filed issues, so they stay as they are.
     case 'GET /dashboard':
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(DASHBOARD_PAGE);
-      return;
+    case 'GET /dashboard/people':
+    case 'GET /dashboard/jobs/:id': {
+      const page = dashboardPage(deps.dashboardDir);
+      if (page === null) throw new RequestError(503, notBuilt(deps.dashboardDir));
+      return serveFile(response, page);
+    }
     case 'GET /jobs': {
       // What each job has spent on sessions over its whole life, as booked.
       const spend = await store.spendByJob();
@@ -105,14 +121,8 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
       const waiting = (waits?.() ?? []).map((wait) => ({ account: wait.account, limit: wait.limit, until: wait.until.toISOString() }));
       return send(response, 200, { dryRun: config.dryRun, waiting, jobs });
     }
-    case 'GET /dashboard/people':
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(PEOPLE_PAGE);
-      return;
     case 'GET /people':
       return send(response, 200, await peopleView(deps));
-    case 'GET /dashboard/jobs/:id':
-      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(JOB_PAGE);
-      return;
     case 'GET /jobs/:id': {
       const id = parts[1]!;
       const job = await store.get(id);
@@ -352,6 +362,16 @@ function newJob(input: Record<string, unknown>, config: Config): NewJob {
   };
   if (problems.length > 0) throw new RequestError(400, 'not a valid job', problems);
   return job;
+}
+
+function serveFile(response: ServerResponse, file: StaticFile): void {
+  response
+    .writeHead(200, {
+      'Content-Type': file.type,
+      'Cache-Control': file.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    .end(file.body);
 }
 
 function send(response: ServerResponse, status: number, payload: unknown): void {

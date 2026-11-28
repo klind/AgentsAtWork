@@ -1,0 +1,84 @@
+import { Bot, ListTodo, Users } from 'lucide-react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { ThemeToggle } from '@/components/theme';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar';
+import { Separator } from '@/components/ui/separator';
+
+const PAGES = [
+  { to: '/', label: 'Jobs', icon: ListTodo, end: false },
+  { to: '/people', label: 'People', icon: Users, end: true },
+];
+
+/** The frame of every page: the sidebar, and the page in an inset panel with its title bar. */
+export function AppShell() {
+  const location = useLocation();
+  const onPeople = location.pathname.startsWith('/people');
+  return (
+    <SidebarProvider>
+      <Sidebar variant="inset" collapsible="icon">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild size="lg">
+                <Link to="/">
+                  <span className="flex size-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+                    <Bot className="size-4" />
+                  </span>
+                  <span className="font-semibold">AgentsAtWork</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {PAGES.map((page) => {
+                  const active = page.to === '/' ? !onPeople : onPeople;
+                  return (
+                    <SidebarMenuItem key={page.to}>
+                      <SidebarMenuButton asChild isActive={active} tooltip={page.label}>
+                        <NavLink to={page.to} end={page.end}>
+                          <page.icon />
+                          <span>{page.label}</span>
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+      </Sidebar>
+      <SidebarInset className="min-w-0">
+        <Outlet />
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}
+
+/** A page's title bar: the sidebar toggle, where the page is, and the theme toggle. */
+export function PageHeader({ children }: { children: React.ReactNode }) {
+  return (
+    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+      <SidebarTrigger className="-ml-1" />
+      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">{children}</div>
+      <ThemeToggle />
+    </header>
+  );
+}

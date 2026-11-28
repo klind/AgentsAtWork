@@ -6,6 +6,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import type { Config } from './config/config.js';
 import { createDashboard } from './dashboard/server.js';
+import { BUILT_DASHBOARD } from './dashboard/static.js';
 import { ForgeError, RateLimited, type ForgeAdapter } from '../adapters/forge/forge.js';
 import { GitError } from './git.js';
 import { resumeRefusal as resumeRefusalOf } from './park/park.js';
@@ -63,6 +64,8 @@ export interface RuntimeOptions {
   issuePollMs?: number;
   /** Pause between looks at whether a day passed since the agent logins were last checked. */
   loginLookMs?: number;
+  /** The built dashboard, in place of the one `npm run build` writes. For tests. */
+  dashboardDir?: string;
 }
 
 /** The folders of the runtime root (DESIGN.md section 8). */
@@ -266,6 +269,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     resumeRefusal,
     jobView: { runtimeRoot: config.runtimeRoot, harnesses: HARNESSES },
     dashboardUrl,
+    dashboardDir: options.dashboardDir ?? BUILT_DASHBOARD,
     ...(abort ? { abort } : {}),
     ...(fileIssue ? { fileIssue } : {}),
   });

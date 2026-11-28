@@ -321,16 +321,30 @@ on; no restart is needed. `doctor` fails while the file is present.
 
 ## The dashboard
 
-The page at `/dashboard` lists every job with its state, spend, turns, and the reason it waits, and
-refreshes every two seconds. Its buttons:
+The dashboard is a front end of its own in the `dashboard/` folder, built with Vite, React,
+Tailwind, and shadcn/ui. `npm run build` builds it into `dashboard/dist`, and the runtime serves
+those files itself at `/dashboard`, `/dashboard/jobs/<id>`, and `/dashboard/people`; nothing is
+loaded from the internet, the fonts included. When the build is missing, those addresses answer 503
+with the command to run. It is dark by default; the sun and moon button at the top right switches to
+light, and the browser remembers the choice.
+
+To work on the dashboard, run `AGENTSATWORK_URL=http://127.0.0.1:5199 npm run dev -w dashboard`
+with a runtime listening at that address. Vite serves the pages with live reload and passes the
+JSON calls on to the runtime. There is no default address: the runtime's is its `dashboard.bind`.
+
+The page at `/dashboard` lists every job with its state, spend, turns, and what it waits on, and
+refreshes every two seconds. Above the list are the counts of jobs that need a person, are in
+progress, and have merged, and what every job has spent. Its buttons:
 
 - **Approve** and **Decline** on a job in `AwaitingApproval`. Approve opens the pull request;
-  decline ends the job and leaves its branch on this machine only.
+  decline ends the job and leaves its branch on this machine only. Decline asks first.
 - **Resume** on a parked job (`NeedsHuman`). A resume gives the job a fresh budget. It is refused,
   with the reason, for a park only a person's answer can lift while nothing is new (see below).
-- **Cancel** on any job that has not ended. A running session is stopped at once.
+- **Cancel** on any job that has not ended. It asks first; a running session is stopped at once.
 
-A merged job whose review left findings unfixed says in its Reason column how many still wait for a
+A refused action shows the runtime's reason in a red line at the top of the page.
+
+A merged job whose review left findings unfixed says in its Waiting on column how many still wait for a
 decision ("2 unfixed findings to file or dismiss"), until each is filed or dismissed on its page.
 
 A job's name opens its own page, which refreshes while the job runs. While the job is parked, the
@@ -345,7 +359,8 @@ those the engineer declined for a reason the reviewer accepted. Each has:
   `approval: not_required`. Nothing is filed in dry run.
 - **Dismiss**, for a finding not worth a job, and **Bring back** to undo it.
 
-Below that:
+Below that are the job's cost, turns, running time, and last change, and then the ledger in three
+tabs:
 
 - **Timeline**: each state change, with the work it did folded under it (sessions, builds, review
   rounds, pushes, and the checks after a merge with links to their CI jobs and issues). A session

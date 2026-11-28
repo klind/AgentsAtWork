@@ -11,9 +11,12 @@
   "bin": {
     "agentsatwork": "dist/runtime/cli.js"
   },
+  "workspaces": [
+    "dashboard"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.build.json && npm run build -w dashboard",
+    "typecheck": "tsc -p tsconfig.json --noEmit && npm run typecheck -w dashboard",
     "test": "vitest run",
     "test:postgres": "AGENTSATWORK_TEST_DATABASE=postgres vitest run test/store test/effects test/intake test/pull-request",
     "test:watch": "vitest"

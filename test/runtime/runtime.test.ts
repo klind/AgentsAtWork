@@ -10,6 +10,7 @@ import type { Config } from '../../src/runtime/config/config.js';
 import { dryRunExecutor } from '../../src/runtime/effects/worker.js';
 import { silentLogger } from '../../src/runtime/log.js';
 import { StartupError, startRuntime, type Runtime } from '../../src/runtime/runtime.js';
+import { fakeDashboardBuild } from '../support/dashboard-build.js';
 
 const EXAMPLE_TEAMPACK = fileURLToPath(new URL('../../teampacks/example', import.meta.url));
 
@@ -45,7 +46,7 @@ describe('the runtime process', () => {
 
   const start = async (changes: Partial<Config> = {}): Promise<Runtime> => {
     // These tests drive a job by injected events: nothing is run on the machine.
-    runtime = await startRuntime(config(changes), { logger: silentLogger, tickMs: 5, effects: dryRunExecutor });
+    runtime = await startRuntime(config(changes), { logger: silentLogger, tickMs: 5, effects: dryRunExecutor, dashboardDir: fakeDashboardBuild() });
     return runtime;
   };
 
