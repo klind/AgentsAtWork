@@ -27,27 +27,23 @@ export function Timeline({ data, openSession, openRound }: TimelineProps) {
         const reason = parked ? parkReason(change) : null;
         const last = index === groups.length - 1;
         return (
-          <li key={change.seq} className="relative flex gap-4 pb-5 last:pb-0">
-            {!last && <span aria-hidden className="absolute top-4 bottom-0 left-[5px] w-px bg-border" />}
-            <span aria-hidden className={cn('relative mt-1.5 size-[11px] shrink-0 rounded-full border-2 border-background', parked ? 'bg-status-bad' : merged ? 'bg-status-good' : 'bg-muted-foreground/60')} />
+          <li key={change.seq} className="relative flex gap-3 pb-2 text-sm last:pb-0">
+            {!last && <span aria-hidden className="absolute top-3 bottom-0 left-[4px] w-px bg-border" />}
+            <span aria-hidden className={cn('relative mt-[5px] size-[9px] shrink-0 rounded-full', parked ? 'bg-status-bad' : merged ? 'bg-status-good' : 'bg-muted-foreground/60')} />
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-baseline gap-x-2">
-                <span className={cn('font-medium', parked && 'text-status-bad')}>
-                  {change.kind === 'JobReceived' ? 'Received' : `${stateName(change.from ?? '')} to ${stateName(change.to ?? '')}`}
-                </span>
-                {change.kind === 'Transition' && change.eventType && <span className="font-mono text-xs text-muted-foreground">{change.eventType}</span>}
-                <span className="text-xs text-muted-foreground" title={time(change.at)}>
+              <div className="flex min-w-0 items-baseline gap-2">
+                <span className="w-20 shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums" title={time(change.at)}>
                   {clock(change.at)}
                 </span>
+                <span className={cn('truncate font-medium', parked && 'text-status-bad')}>
+                  {change.kind === 'JobReceived' ? 'Received' : `${stateName(change.from ?? '')} to ${stateName(change.to ?? '')}`}
+                </span>
+                {change.kind === 'Transition' && change.eventType && <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">{change.eventType}</span>}
               </div>
-              {reason && <p className="mt-1 text-sm text-status-bad">{reason}</p>}
-              {work.length > 0 && (
-                <div className="mt-2 flex flex-col gap-1">
-                  {work.map((entry) => (
-                    <WorkRow key={entry.seq} entry={entry} data={data} openSession={openSession} openRound={openRound} />
-                  ))}
-                </div>
-              )}
+              {reason && <p className="ml-22 text-status-bad">{reason}</p>}
+              {work.map((entry) => (
+                <WorkRow key={entry.seq} entry={entry} data={data} openSession={openSession} openRound={openRound} />
+              ))}
             </div>
           </li>
         );
@@ -64,13 +60,13 @@ function WorkRow({ entry, data, openSession, openRound }: { entry: LedgerEntry }
     .map((run) => ({ run, number: data.sessions.findIndex((one) => one.transcriptPath === run.transcriptPath) + 1 }))
     .filter((one) => one.number > 0);
   return (
-    <details open={said.bad || triage !== null} className="group rounded-md border bg-card text-sm open:shadow-xs">
-      <summary className={cn('flex cursor-pointer list-none items-center gap-2 px-3 py-1.5 [&::-webkit-details-marker]:hidden', said.bad && 'text-status-bad')}>
-        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
-        <span className="w-24 shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{clock(entry.at)}</span>
+    <details open={said.bad || triage !== null} className="group">
+      <summary className={cn('-mx-1.5 flex cursor-pointer list-none items-center gap-2 rounded px-1.5 text-muted-foreground hover:bg-muted/60 hover:text-foreground [&::-webkit-details-marker]:hidden', said.bad && 'text-status-bad hover:text-status-bad')}>
+        <span className="w-20 shrink-0 text-xs whitespace-nowrap tabular-nums">{clock(entry.at)}</span>
+        <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
         <span className="min-w-0 flex-1 truncate">{said.words}</span>
       </summary>
-      <div className="flex flex-col gap-3 border-t px-3 py-3">
+      <div className="my-1.5 ml-22 flex flex-col gap-3 rounded-md border bg-card px-3 py-3">
         {said.links.length > 0 && (
           <ul className="flex flex-col gap-1">
             {said.links.map((link, index) => (
