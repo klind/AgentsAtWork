@@ -433,7 +433,7 @@ export async function coderAccess(repo: string, forge: ForgeAdapter): Promise<{ 
     if (!(error instanceof ForgeError)) throw error;
     return { line: fail(area, `${repo}: not reachable: ${said(error)}`, "Check the name in the allow list, and that the coder's token covers this repository.") };
   }
-  if (!facts.canPush) return { line: fail(area, `${repo}: reachable, but the coder's token may not push`, 'Give the token read and write access to contents and pull requests of this repository.'), facts };
+  if (!facts.canPush) return { line: fail(area, `${repo}: reachable, but the coder's token may not push`, "Give the coder account the Write role on this repository (its Settings, Collaborators and teams), and its token read and write access to contents and pull requests of it."), facts };
   const refused = await notAdmitted(repo, 'coder', forge);
   return { line: refused ?? pass(area, `${repo}: reachable, the coder may push, default branch ${facts.defaultBranch}`), facts };
 }
