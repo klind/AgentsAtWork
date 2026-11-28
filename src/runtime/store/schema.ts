@@ -1,0 +1,236 @@
+import type { Generated } from 'kysely';
+import type { Counters } from '../machine/policy.js';
+
+/**
+ * Column types are the ones SQLite and Postgres share: text, integer, and double precision for
+ * money. Booleans are 0 or 1, timestamps are ISO 8601 text in UTC, structured detail is JSON text.
+ */
+
+export interface JobsTable extends Counters {
+  id: string;
+  /**
+   * The job's name, made by the runtime from its id (decided 2026-10-17); a job from before then
+   * keeps the spec id it was named by. Unique among all jobs. It names the job's folders.
+   */
+  name: string;
+  /** A hash of the spec's text, unique among rows where `ended_at` is null. Null for a job with no spec file. */
+  spec_hash: string | null;
+  repo: string;
+  flow: string;
+  auto_merge: number;
+  approval_required: number;
+  state: string;
+  resume_state: string | null;
+  state_before_question: string | null;
+  /** 1 once a person's change request was worked on, until no change request stands. */
+  awaiting_reviewers: Generated<number>;
+  reason: string | null;
+  published: number;
+  coverage_done: number;
+  rebased: Generated<number>;
+  branch: string | null;
+  worktree_path: string | null;
+  /** The commit the last review round saw. Null before any round completed. */
+  reviewed_head: string | null;
+  /** The commit the last pushed round ended at, carried over a clean merge of the base. Null before the first push. */
+  proved_head: string | null;
+  /** The number of the issue the job was taken from, in the job's repository. Null for a job from the inbox. */
+  issue_number: number | null;
+  /** The job's state the issue was last told about. Null until the first look after the job was made. */
+  issue_synced: string | null;
+  /** The email of the person whose agent logins run the job, in lower case. Null for a job from before people were kept. */
+  person: string | null;
+  runner_id: string | null;
+  lease_until: string | null;
+  /** Optimistic concurrency: every transition bumps it and checks the value it read. */
+  version: number;
+  created_at: string;
+  updated_at: string;
+  /** Set when the job reaches a terminal state. */
+  ended_at: string | null;
+}
+
+export interface JobEventsTable {
+  seq: Generated<number>;
+  job_id: string;
+  at: string;
+  /** `JobReceived`, `Transition`, `EffectExecuted`, `EffectFailed`, `EffectDeferred`. */
+  kind: string;
+  /** The machine event that caused this row, when there was one. */
+  event_type: string | null;
+  from_state: string | null;
+  to_state: string | null;
+  detail: string;
+}
+
+export interface EffectsTable {
+  /** Idempotency key: job id, the job version that produced it, and its position in that transition. */
+  id: string;
+  job_id: string;
+  kind: string;
+  payload: string;
+  /** `pending`, `done`, or `failed`. */
+  status: string;
+  attempts: number;
+  last_error: string | null;
+  next_attempt_at: string;
+  created_at: string;
+  executed_at: string | null;
+}
+
+/** One row per run of an agent session. A session that is resumed has one row per run, under the same session id. */
+export interface SessionsTable {
+  seq: Generated<number>;
+  /** Where the run's transcript is written. No two runs share a file. */
+  transcript_path: string;
+  job_id: string;
+  /** What the run was for: `plan`, `implement`, `review-<role>`, and so on. */
+  label: string;
+  role: string;
+  harness: string;
+  session_id: string;
+  started_at: string;
+  /** Null while the run is going, and for a run the runtime did not see end. */
+  ended_at: string | null;
+  is_error: number | null;
+  error_kind: string | null;
+  /** Of the session so far, as the tool reports it: earlier runs of the session id included. Null when not reported. */
+  cost_usd: number | null;
+  tokens: number | null;
+  /** Of this run alone. */
+  turns: number;
+  model: string | null;
+  /** The tool's process and when it started, which together name it. Null until it runs. */
+  pid: number | null;
+  process_started_at: string | null;
+}
+
+/** The job's pull request on the code host. A dry-run pull request, which exists nowhere, has no row. */
+export interface PullRequestsTable {
+  job_id: string;
+  repo: string;
+  number: number;
+  url: string;
+  base_branch: string;
+  head_branch: string;
+  /** `open`, `merged`, or `closed`, as last seen on the code host. */
+  state: string;
+  /** The names of the checks the pull request must pass, as a JSON list, fixed when it was opened. */
+  required_checks: Generated<string>;
+  /** The commit the pipeline's last push replaced on the code host. Null until a push replaces one. */
+  replaced_head: string | null;
+  /** The code host's number for the newest change request the job has acted on. Null until one. */
+  handled_change_request: number | null;
+  /** The same for questions. */
+  handled_question: number | null;
+  /**
+   * The title, and the runtime's part of the description between its markers, as the runtime last
+   * wrote them (decided 2026-11-22). Null for a pull request opened before the runtime kept them.
+   */
+  title_written: string | null;
+  part_written: string | null;
+  /** When the runtime stopped updating the description, and said so; null while it updates it. */
+  description_stopped: string | null;
+  opened_at: string;
+  updated_at: string;
+}
+
+/** One row per finding of a review. A finding keeps its row, and its id, for as long as it stays open and after. */
+export interface FindingsTable {
+  seq: Generated<number>;
+  job_id: string;
+  /** Unique within the job: the role, the review round, and a number, as in `reviewer-2-1`. */
+  id: string;
+  role: string;
+  /** The review round that raised it. */
+  round: number;
+  file: string;
+  line: number | null;
+  severity: string;
+  title: string;
+  detail: string;
+  /** `open`, or `resolved` once its reviewer said so. */
+  status: string;
+  /** The engineer's latest answer, `fixed` or `declined`. Null for a finding it has not answered. */
+  answer: string | null;
+  /** Why the engineer declined it, the last time it did. */
+  answer_reason: string | null;
+  /** How many times the engineer has declined it. */
+  declines: Generated<number>;
+  /** What the reviewer said the last time it kept the finding open after the engineer's answer. */
+  reply: string | null;
+  raised_at: string;
+  updated_at: string;
+  /**
+   * What a person decided about a finding nobody fixed, once its job merged (decided 2026-11-21):
+   * `filing` while its issue is being filed, `filed`, or `dismissed`. Null while nobody has decided.
+   */
+  follow_up: string | null;
+  /** When it was decided, or when filing started. */
+  follow_up_at: string | null;
+  follow_up_issue: number | null;
+  follow_up_url: string | null;
+}
+
+/** One row per issue a check after a merge filed (decided 2026-11-21). */
+export interface FiledIssuesTable {
+  seq: Generated<number>;
+  repo: string;
+  /** `flaky-tests` or `slow-tests`. */
+  check_name: string;
+  /** What the issue is about within the check: the test's name, or the CI job's. */
+  scope: string;
+  issue_number: number;
+  /** The merged job whose check filed it. */
+  job_id: string;
+  filed_at: string;
+}
+
+/**
+ * One row per sub-issue that was refused at intake (decided 2026-11-22): a sub-issue of an issue
+ * assigned to the coder is taken whoever is assigned, so this is how intake knows not to take it
+ * again until the coder is assigned to it. Gone once the sub-issue becomes a job.
+ */
+export interface RefusedIssuesTable {
+  seq: Generated<number>;
+  repo: string;
+  issue_number: number;
+  refused_at: string;
+}
+
+/**
+ * One row per CI job of a base branch that held jobs back, from the first job that waited on it until
+ * it passed again (decided 2026-11-22), so a person is told once for the base.
+ */
+export interface RedBasesTable {
+  seq: Generated<number>;
+  repo: string;
+  branch: string;
+  workflow: string;
+  job_name: string;
+  /** The failed CI job's link, from the first job that waited. */
+  url: string;
+  /** The base commit whose run failed it, for the first job that waited. */
+  commit_sha: string;
+  /** JSON: the failed tests the jobs waited on. */
+  tests: string;
+  /** JSON: the names of the jobs that waited on it. */
+  waiting: string;
+  /** 1 while it is red, null once it passed, so one row per CI job is open at a time. */
+  open: number | null;
+  opened_at: string;
+  passed_url: string | null;
+  passed_at: string | null;
+}
+
+export interface Database {
+  red_bases: RedBasesTable;
+  filed_issues: FiledIssuesTable;
+  refused_issues: RefusedIssuesTable;
+  findings: FindingsTable;
+  pull_requests: PullRequestsTable;
+  jobs: JobsTable;
+  job_events: JobEventsTable;
+  effects: EffectsTable;
+  sessions: SessionsTable;
+}

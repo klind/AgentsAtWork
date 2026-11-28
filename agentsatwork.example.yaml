@@ -1,0 +1,83 @@
+# Runtime config for AgentsAtWork. Copy to agentsatwork.yaml and edit.
+#
+# Every setting must be written: there are no built-in defaults, and a setting left out or
+# misspelled refuses to start. Paths may be absolute, start with ~, or be relative to this file.
+
+# Secrets, one KEY=VALUE per line, mode 600. Never put a secret in this file. Each person's agent
+# logins are kept beside it, in people/<email>/, one folder per agent tool.
+secrets_file: ~/.config/agentsatwork/env
+
+# The account the runtime runs as: one made for AgentsAtWork that holds nothing else. setup, doctor,
+# and start refuse to run as any other account.
+runtime_user: agentsatwork
+
+# The people whose issues become jobs. Each job runs on the agent logins of the person who opened its
+# issue: their own subscription, so what each person spent can be seen. An issue opened by someone
+# not listed here is refused. Add a person, with their logins, by running
+#   agentsatwork people add <email>
+# which writes their line here. github is their GitHub login.
+people:
+  - { email: dana@acme.example, github: dana-acme }
+
+# Where the runtime keeps its database, clones, worktrees, and job logs.
+runtime_root: ~/agentsatwork
+
+# sqlite (a file under runtime_root), or postgres. With postgres, the connection string is
+# DATABASE_URL in the secrets file, since it carries a password. Several runtimes on several
+# machines may share one Postgres: each holds the jobs it works on by a lease.
+database: sqlite
+
+# true: every push, pull request, review, and comment is logged, not executed.
+dry_run: true
+
+max_concurrent_jobs: 2
+
+# The company pack: agents, standards, rules.
+pack: ./packs/example
+
+# Allow list. A spec must name a repo exactly as written here, same casing.
+# Everything about a repo (base branch, stack, commands) lives in its own .agentsatwork.yml.
+repos:
+  - acme/api
+
+# The environment variables a repository's build and test commands may see, by name. They get the
+# values the runtime was started with. Nothing else passes through: those commands run code an
+# agent wrote. Add what your builds need, such as a package registry token.
+command_env: [PATH, HOME]
+
+# The same for an agent session: what the coding-agent program needs to run and to reach its model
+# provider. Keep registry tokens off this list; they belong to the build, never to the agent.
+# Claude Code on macOS needs USER as well: without it the session cannot read its login from the
+# keychain and ends with "Not logged in".
+session_env: [PATH, HOME, USER]
+
+# The code host's names of the two accounts whose tokens are CODER_PAT and REVIEWER_PAT. Reviews by
+# them are the pipeline's own and are not answered; doctor checks the names against the tokens.
+forge: { kind: github, coder: agentsatwork-bot, reviewer: agentsatwork-reviewer }
+
+# Where jobs come from: every job is an issue. An open issue of a repository in the allow list that
+# is assigned to the coder account becomes a job; it starts with a ```yaml block that sets type,
+# flow, auto_merge, and approval, and the rest of the issue says what to build. `agentsatwork submit`
+# files a spec as such an issue.
+tracker: { kind: github }
+
+# The files attached to an issue that its job takes along: images and files dropped into the issue's
+# text. At most max_files of them, max_total_mb together, each of a kind listed under kinds (the file
+# extension, then the most megabytes one such file may have). An issue with an attachment outside
+# these is refused with a comment saying why. The files are copied into the job's worktree under
+# .agent/attachments/.
+attachments:
+  max_files: 10
+  max_total_mb: 50
+  kinds: { png: 10, jpg: 10, jpeg: 10, gif: 10, webp: 10, pdf: 20, md: 10, txt: 10, csv: 10, json: 10, yaml: 10, yml: 10, xml: 10, html: 10, log: 10, sql: 10 }
+
+# A webhook told when a job parks, waits for a person, merges, or is cancelled. With enabled: true,
+# also: format (slack for a Slack incoming webhook, generic for a JSON post of the event), and
+# NOTIFY_WEBHOOK_URL in the secrets file. Nothing is posted in dry run. doctor --notify posts a test.
+notify: { enabled: false }
+
+dashboard:
+  # Any address other than this machine needs DASHBOARD_TOKEN in the secrets file.
+  bind: 127.0.0.1:5199
+
+telemetry: { enabled: false }

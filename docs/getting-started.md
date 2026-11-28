@@ -1,0 +1,235 @@
+# Getting started
+
+From nothing to a first dry-run job on a playground repository, then a first real merge. This page
+follows `agentsatwork setup` step for step; when the two disagree, that is a bug in one of them.
+
+Everything happens on the server that will run AgentsAtWork, over SSH. The first dry run then proves
+that machine's toolchains, agent logins, and disk at once.
+
+## What you need before you start
+
+- A Linux server with systemd that you reach over SSH, and someone who may use `sudo` on it. Setup
+  never uses `sudo` itself; it prints the lines for that person to run.
+- A repository of your own to try the pipeline on, the playground (below).
+- Two GitHub accounts made for the pipeline, the coder and the reviewer, each with its own email
+  (below).
+- A subscription to the agent tool your team uses (Claude Code, Codex, or OpenCode) for every person
+  whose issues become jobs.
+
+## Before setup: Node 24 and git
+
+Setup runs on Node, so Node 24 or newer must be on the server before it can start, and git to
+clone AgentsAtWork. On Ubuntu or Debian, the person who may use `sudo` runs these. The
+distribution's own `nodejs` is too old (Ubuntu 26.04 has Node 22), so Node comes from NodeSource,
+which nodejs.org lists:
+
+```sh
+sudo apt update && sudo apt install -y curl git gh
+curl -fsSL https://deb.nodesource.com/setup_24.x -o nodesource_setup.sh
+sudo bash nodesource_setup.sh && sudo apt install -y nodejs
+node --version
+```
+
+The last line prints `v24` or newer. On another distribution, see
+[nodejs.org/en/download](https://nodejs.org/en/download) and
+[git-scm.com/downloads](https://git-scm.com/downloads). `gh` is the GitHub CLI
+([cli.github.com](https://cli.github.com/)); setup checks for it with the other programs in step 4.
+
+## 1. The account
+
+The runtime runs as an account made for it, which holds nothing else: the clone, the agent logins,
+the secrets file, and the service all belong to it, so an agent reaches nothing of a person's. The
+person who may use `sudo` makes it (any name fits, such as a company rule's `svc-agents`):
+
+```sh
+sudo useradd --create-home --shell /bin/bash agentsatwork
+```
+
+Then switch to it. Type this line on its own: it opens a new shell, and lines pasted with it run
+only after that shell ends.
+
+```sh
+sudo -iu agentsatwork
+```
+
+As that account, clone AgentsAtWork and build it in its home folder:
+
+```sh
+git clone https://github.com/klind/AgentsAtWork.git
+cd AgentsAtWork && npm ci && npm run build
+npm config set prefix ~/.local && npm link && cd ..
+```
+
+The account cannot write the system's npm folder, so `npm link` puts the command in `~/.local/bin`.
+That folder is on the `PATH` from the next login, so leave the account with `exit`, switch to it
+again with `sudo -iu agentsatwork` (on its own line, as before), and start setup from the folder
+where the runtime's config should live (the home folder is fine):
+
+```sh
+agentsatwork setup
+```
+
+Setup asks for the account's name first and writes it as `runtime_user` in `agentsatwork.yaml`.
+From then on `setup`, `doctor`, `start`, and `people add` refuse to run as any other account.
+
+Setup can be stopped at any step and run again: each run checks every step from the top and starts
+at the first that does not hold. What you entered is in the files it wrote, so nothing is asked
+twice. Many steps wait on other people (an organization owner approving a token, a `sudo` line, a
+colleague's token); stop there and run `agentsatwork setup` again later.
+
+## 2. Where things live
+
+Setup writes the settings that have a working value: the secrets file `env` beside the config (mode
+600), the runtime's state in `state`, SQLite as the database, `dry_run: true`, one job at a time,
+`PATH` and `HOME` for builds and sessions, the dashboard on `127.0.0.1:5199`, notifications and
+telemetry off. Edit any of them in `agentsatwork.yaml` later; [operations.md](operations.md) says
+what each does.
+
+## 3. The pack
+
+Setup asks which agent tool your team uses, `claude-code`, `codex`, or `opencode`, and then each
+role's model: the engineer, the reviewer, and the test-engineer. For Claude Code it suggests the
+example pack's own models, and Enter takes them. For Codex and OpenCode it suggests none, since
+which models work depends on your plan or provider; name them as the tool knows them (OpenCode's as
+`provider/model`), from the tool's own list of models.
+
+Setup then copies the example pack to `pack/` beside the config, with every role on that tool.
+Roles on different tools are an edit of `pack/pack.yaml`. `agentsatwork onboard --harness <tool>`
+later makes the pack your team's own: standards, a golden sample, reviewers. See
+[pack-authoring.md](pack-authoring.md).
+
+## 4. Programs
+
+Setup checks for Node 24, git, `gh`, and the agent tool the pack's roles use, as the runtime's
+account finds them on the `PATH` the sessions get. Every missing one is named in one stop, with a
+link to its own install page, such as [Claude Code's](https://code.claude.com/docs/en/setup).
+Install agent tools as the runtime's account, not as root, so they are its own and on its `PATH`.
+You do not sign in to the agent tool as that account: every job runs on a person's own login, added
+in step 10.
+
+## 5. The playground
+
+The first jobs run on a copy of one of your own repositories, so the original is never touched.
+GitHub does not fork into the owner's own organization, and forking a private repository depends on
+the organization's policy, so the copy is often a new repository with the code pushed into it. In
+the copy:
+
+- turn on GitHub Actions (it is off on a fork) and add the secrets its CI uses;
+- give the coder and the reviewer accounts the Write role;
+- add a branch ruleset on the default branch with the CI's checks required;
+- turn on "Allow auto-merge" in the settings;
+- create the label `auto-merge` (`gh label create auto-merge --repo <owner/name>`).
+
+Setup asks for the copy's `owner/name` and checks each of these with `doctor`'s own checks, naming
+what is missing.
+
+## 6 and 7. The coder and the reviewer
+
+The coder pushes the agents' commits and opens the pull requests. The reviewer approves them:
+GitHub refuses an approval by a pull request's author, so it is a second account. Both are accounts
+of their own, with their own email, never a person's.
+
+For each, setup asks for the login and prints a link that opens GitHub's new fine-grained token page
+with the name, a year's expiry, the playground's owner, and the permissions filled in. Sign in to
+GitHub as that account, open the link, choose "Only select repositories" and the playground (the
+link cannot choose them), check the page, generate the token, and paste it into setup. It is not
+shown as you paste, and it goes into the secrets file.
+
+- Coder: Contents, Pull requests, and Issues read and write; Actions, Checks, and Commit statuses
+  read.
+- Reviewer: Pull requests read and write; Contents read.
+
+Setup checks that the token is of the right account and reaches the playground. In an organization
+that approves fine-grained tokens, the token waits until an owner approves it under the
+organization's Settings, Personal access tokens, Pending requests; run setup again after that.
+
+## 8. The repository config
+
+The playground needs an `.agentsatwork.yml` on its default branch. When there is none, setup clones
+the playground, detects the stack, proposes the build and test commands for you to confirm, and
+writes the proposal to `proposed.agentsatwork.yml` beside the config. Read it, commit it to the
+default branch as `.agentsatwork.yml`, and run setup again. Setup writes nothing to GitHub. The
+proposal asks for a person's approval before each job's first push; [operations.md](operations.md#the-repository-config)
+explains every key.
+
+## 9. The playground's settings
+
+Setup checks the ruleset, auto-merge, the label, and the reviewer's access with `doctor`'s checks.
+Each failure names what to change; a person with admin rights on the playground does it.
+
+## 10. You, the first person
+
+Every job runs on the agent logins of the person whose issue it is, so each person's own
+subscription pays for their jobs and what each spent shows on the dashboard's People page. Setup
+adds you with `agentsatwork people add`: your email, your GitHub login, and your login to each agent
+tool. For Claude Code, run this on your own machine, signed in to your own subscription, and paste
+the token it prints:
+
+```sh
+claude setup-token
+```
+
+For Codex or OpenCode, setup runs the tool's own login, which prints a link and a code that you open
+and enter on your own machine. Each login is tried with a session of one turn before it is kept.
+Add colleagues the same way later, with `agentsatwork people add <their email>`.
+
+## 11. Doctor
+
+Setup runs every check of `agentsatwork doctor` and stops at any that fails, with the fix under it.
+
+## 12. The service
+
+Setup writes `agentsatwork.service` into the account's home folder and prints the lines for a person
+who may use `sudo`:
+
+```sh
+sudo cp ~agentsatwork/agentsatwork.service /etc/systemd/system/agentsatwork.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now agentsatwork
+```
+
+Press Enter in setup once they ran. Setup checks that the service runs and the dashboard answers.
+The runtime's log is `journalctl -u agentsatwork`.
+
+## The dashboard
+
+The dashboard listens on the server only. Reach it from your own machine through SSH, and open
+`http://127.0.0.1:5199/dashboard`:
+
+```sh
+ssh -N -L 5199:127.0.0.1:5199 <you>@<server>
+```
+
+To open it to the team, put it behind the company's own HTTPS reverse proxy (nginx, Caddy): the
+dashboard keeps listening on `127.0.0.1`, the proxy forwards to it and holds the certificate, and
+`DASHBOARD_TOKEN` in the secrets file guards it. The proxy then sends
+`Authorization: Bearer <token>`, or each person does. Never open it in plain HTTP: the token would
+cross the network readable, and the dashboard can resume and cancel jobs.
+
+## The first job, a dry run
+
+On GitHub, as yourself, open an issue in the playground, assign it to the coder account, and start
+its text with this block:
+
+````markdown
+```yaml
+flow: brownfield
+auto_merge: false
+approval: required
+```
+
+What to change and why, in as much detail as you have. Something small for the first one: a
+health endpoint, a missing test.
+````
+
+The runtime takes it within a minute. You are its author, so it runs on your own agent logins. With
+`dry_run: true` all the work on the server is real (the fetch, the agent sessions, the build and
+tests); what would leave the server (the push, the pull request, the comments on the issue) is
+written to the job's ledger and the log instead. Follow it on the dashboard.
+
+## The first real merge
+
+When the dry runs look right, set `dry_run: false` in `agentsatwork.yaml`, restart the service
+(`sudo systemctl restart agentsatwork`), and open another issue. The job pushes, opens a pull
+request, waits for your approval before the first push, and with `auto_merge: true` in the issue's
+block merges once it is approved and green.

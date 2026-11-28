@@ -1,0 +1,17 @@
+node_modules/
+dist/
+/coverage/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+.env
+# The local runtime config and its runtime root, for running against the sample from this folder.
+/agentsatwork.yaml
+/.runtime/
+.DS_Store
+# The maintainer's working notes and reference material, kept locally and not published.
+/HANDOFF.md
+/architecture.html
+/architecture.excalidraw
+/architecture.png
+/local/

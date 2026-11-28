@@ -1,0 +1,601 @@
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { Document, isMap, parseDocument } from 'yaml';
+import { ForgeError, type ForgeAdapter } from '../../adapters/forge/forge.js';
+import type { HarnessAdapter } from '../../adapters/harness/harness.js';
+import type { StackAdapter } from '../../adapters/stack/stack.js';
+import { parseConfig, type Config } from '../config/config.js';
+import { EnvFileError, readEnvFile } from '../config/env-file.js';
+import { resolveFrom } from '../config/paths.js';
+import { ConfigError } from '../config/reader.js';
+import { wrongAccount } from '../config/runtime-user.js';
+import { render, type CheckLine } from '../doctor/check.js';
+import { coderAccess, repository, reviewerAccess, runDoctor, type DoctorDeps } from '../doctor/doctor.js';
+import type { Executor } from '../executor/executor.js';
+import { ListedEnvError, listedEnvironment } from '../executor/listed-env.js';
+import { PackNotFoundError, loadPack, type Pack } from '../pack/pack.js';
+import { PeopleError, addPerson, type AddIo } from '../people/add.js';
+import { harnessesUsed } from '../people/people.js';
+import { REPO_CONFIG_FILE } from '../repo/repo-config.js';
+import { ProposalError, proposeRepoConfig } from './repo-config.js';
+
+/** Setup stops here. The message says what to do; running setup again picks up at this step. */
+export class SetupStop extends Error {}
+
+export interface SetupDeps {
+  io: AddIo;
+  /** The account setup runs as. */
+  user: string;
+  /** That account's home folder, where the service file is written. */
+  home: string;
+  /** This machine's name, for the SSH tunnel line. */
+  host: string;
+  /** The version of Node running setup, as process.versions.node. */
+  nodeVersion: string;
+  /** The environment setup was started from, which the config's env lists pick from. */
+  environment: Record<string, string | undefined>;
+  executor: Executor;
+  harnesses: Record<string, HarnessAdapter>;
+  stacks: Record<string, StackAdapter>;
+  forge: (token: string) => ForgeAdapter;
+  /** The example pack shipped with AgentsAtWork, copied as the first pack. */
+  examplePack: string;
+  /** How the service starts the runtime: Node and the command's script, both absolute. */
+  command: readonly [string, string];
+  /** Whether the dashboard answers its health check at the address. */
+  healthy: (url: string) => Promise<boolean>;
+  now?: () => Date;
+}
+
+/** Where each program setup needs is installed from: its own instructions, which stay right as they change (setup decision 15). */
+const INSTALL_PAGES: Record<string, string> = {
+  node: 'https://nodejs.org/en/download',
+  git: 'https://git-scm.com/downloads',
+  gh: 'https://cli.github.com/',
+  'claude-code': 'https://code.claude.com/docs/en/setup',
+  codex: 'https://learn.chatgpt.com/docs/codex/cli',
+  opencode: 'https://opencode.ai/docs/',
+};
+
+/**
+ * Where the models of each agent tool are listed, for the tools setup suggests no model for
+ * (decision 19): which models work depends on the team's plan or provider and changes often.
+ */
+const MODEL_PAGES: Record<string, string> = {
+  codex: 'https://learn.chatgpt.com/docs/models',
+  opencode: 'https://opencode.ai/docs/models/',
+};
+
+/** The token permissions of each account (docs/operations.md), as GitHub's template link names them. */
+const PERMISSIONS = {
+  coder: { contents: 'write', pull_requests: 'write', issues: 'write', actions: 'read', checks: 'read', statuses: 'read' },
+  reviewer: { contents: 'read', pull_requests: 'write' },
+} as const;
+
+/**
+ * `agentsatwork setup` (DESIGN.md section 13, Setup, decisions 1 to 19): a walkthrough in the
+ * terminal, on the server, as the runtime's own account, with no agent session except the one-turn
+ * check of each login. Every run checks each step from the top and starts at the first that does not
+ * hold, so it can be stopped anywhere and run again; what was entered is in the files it wrote (the
+ * runtime config, the secrets file, the people folders), so nothing is asked twice. It never uses
+ * sudo, creates nothing on GitHub, and files no issue.
+ */
+export async function runSetup(file: string, deps: SetupDeps): Promise<void> {
+  const { io } = deps;
+  io.out(`AgentsAtWork setup, writing ${file}.\nEach step is checked from the top, and a step that holds is passed over: stop at any time and run setup again.\n\n`);
+  const draft = new Draft(file);
+  await account(draft, deps);
+  places(draft, deps);
+  const pack = await packStep(draft, deps);
+  await programs(draft, pack, deps);
+  const repo = await playground(draft, deps);
+  const coderToken = await githubAccount('coder', draft, repo, deps);
+  const reviewerToken = await githubAccount('reviewer', draft, repo, deps);
+  await repoConfig(draft, repo, deps.forge(coderToken), deps);
+  await codeHost(repo, deps.forge(coderToken), deps.forge(reviewerToken), deps);
+  const config = await firstPerson(draft, pack, deps);
+  await doctor(config, deps);
+  await service(config, deps);
+  finish(config, repo, deps);
+}
+
+/**
+ * The runtime config as setup builds it: read loosely, since the strict reader refuses a file with
+ * any setting missing, and written back after every answer, comments kept.
+ */
+class Draft {
+  private doc: Document;
+
+  constructor(readonly file: string) {
+    this.doc = new Document({});
+    if (!existsSync(file)) return;
+    const read = parseDocument(readFileSync(file, 'utf8'));
+    if (read.errors.length > 0) throw new SetupStop(`${file} is not valid YAML: ${read.errors[0]!.message}`);
+    if (isMap(read.contents)) this.doc = read;
+  }
+
+  get dir(): string {
+    return dirname(this.file);
+  }
+
+  /** A setting as plain data, or undefined when it is not written. */
+  get(...path: string[]): unknown {
+    let value: unknown = this.doc.toJS();
+    for (const key of path) value = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+    return value;
+  }
+
+  text(...path: string[]): string | undefined {
+    const value = this.get(...path);
+    return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+  }
+
+  /** A path setting, resolved as the config resolves it: from the config file's folder. */
+  path(key: string): string | undefined {
+    const value = this.text(key);
+    return value === undefined ? undefined : resolveFrom(this.dir, value);
+  }
+
+  set(path: string[], value: unknown, flow = false): void {
+    this.doc.setIn(path, this.doc.createNode(value, { flow }));
+    mkdirSync(this.dir, { recursive: true });
+    writeFileSync(this.file, this.doc.toString());
+  }
+
+  /** The whole config through the strict reader, once every setting is written. */
+  config(): Config {
+    try {
+      return parseConfig(readFileSync(this.file, 'utf8'), this.file);
+    } catch (error) {
+      if (error instanceof ConfigError || error instanceof EnvFileError) throw new SetupStop(`${error.message}\nCorrect ${this.file}, and run setup again.`);
+      throw error;
+    }
+  }
+}
+
+function ok(io: AddIo, found: string): void {
+  io.out(`ok    ${found}\n`);
+}
+
+/** Step 1, the account (decisions 2 and 12): named once in the config, and setup runs as nobody else. */
+async function account(draft: Draft, deps: SetupDeps): Promise<void> {
+  const { io } = deps;
+  let name = draft.text('runtime_user');
+  if (name === undefined) {
+    io.out(
+      'The runtime runs as an account made for it, which holds nothing else: the clone, the agent logins, the secrets file, and the service all belong to it, and an agent reaches nothing of a person\'s.\n',
+    );
+    name = (await io.ask('Name of that account [agentsatwork]: ')).trim() || 'agentsatwork';
+    if (!/^[a-z_][a-z0-9_-]*\$?$/.test(name) || name.length > 32) throw new SetupStop(`"${name}" is not a Linux account name: lower case letters, digits, _ and -, at most 32.`);
+    if (name !== deps.user) {
+      throw new SetupStop(
+        [
+          `Setup runs as ${deps.user}, not as ${name}. Make the account, switch to it, clone AgentsAtWork there, and run setup again:`,
+          '',
+          `  sudo useradd --create-home --shell /bin/bash ${name}`,
+          `  sudo -iu ${name}`,
+          '',
+          'Setup never uses sudo itself; a person who may runs these lines.',
+        ].join('\n'),
+      );
+    }
+    draft.set(['runtime_user'], name);
+  }
+  const wrong = wrongAccount(name, draft.file, deps.user);
+  if (wrong !== null) throw new SetupStop(wrong);
+  ok(io, `account: setup runs as ${name}, as runtime_user says`);
+}
+
+/**
+ * Step 4, the programs setup and the runtime need (decisions 15 and 19): Node, git, gh, and each
+ * agent tool the pack's roles use, as a session would find it. Every missing one is named with its
+ * install page in one stop. The pack is read as it stands on every run, so a pack moved to another
+ * tool later is checked too.
+ */
+async function programs(draft: Draft, pack: Pack, deps: SetupDeps): Promise<void> {
+  const missing: string[] = [];
+  const major = Number(deps.nodeVersion.split('.')[0]);
+  if (!(major >= 24)) missing.push(`Node ${deps.nodeVersion} is too old; AgentsAtWork needs Node 24 or newer. Install it: ${INSTALL_PAGES.node}`);
+  for (const name of ['git', 'gh']) {
+    const found = await deps.executor.run({ command: { shell: `command -v ${name}` }, cwd: '/', env: { PATH: deps.environment.PATH ?? '' }, timeoutMs: 30_000 });
+    if (found.exitCode !== 0) missing.push(`${name} is not installed. Install it: ${INSTALL_PAGES[name]}`);
+  }
+
+  let env: Record<string, string>;
+  try {
+    env = listedEnvironment('session_env', (draft.get('session_env') as string[] | undefined) ?? [], draft.file, deps.environment);
+  } catch (error) {
+    if (error instanceof ListedEnvError) throw new SetupStop(`${error.message}\nSet it where setup is started, or take it off session_env.`);
+    throw error;
+  }
+  const tools: string[] = [];
+  for (const id of harnessesUsed(pack)) {
+    const roles = Object.entries(pack.roles)
+      .filter(([, role]) => role.harness === id)
+      .map(([name]) => name);
+    const uses = `The ${roles.join(', ')} ${roles.length === 1 ? 'role uses' : 'roles use'} it`;
+    const harness = deps.harnesses[id];
+    if (!harness) {
+      missing.push(`The pack's roles use the agent tool ${id}, and this version has no such harness adapter. Use one of ${Object.keys(deps.harnesses).join(', ')} in ${pack.file}.`);
+      continue;
+    }
+    const [program] = await harness.check({ executor: deps.executor, env, cwd: draft.dir });
+    if (program?.passed) tools.push(program.found);
+    else missing.push(`${program?.found ?? `${id} did not answer`}. ${uses}. Install it: ${INSTALL_PAGES[id] ?? 'see its own documentation'}`);
+  }
+  if (missing.length > 0) throw new SetupStop(`${missing.join('\n')}\nRun setup again once ${missing.length === 1 ? 'it is' : 'they are'} installed.`);
+  ok(deps.io, `programs: Node ${deps.nodeVersion}, git, gh`);
+  for (const found of tools) ok(deps.io, `agent tool: ${found}`);
+}
+
+/** Step 2, where things live, and the settings with a working value, written once and edited by hand later. */
+function places(draft: Draft, deps: SetupDeps): void {
+  const defaults: [string, unknown, boolean][] = [
+    ['secrets_file', 'env', false],
+    ['people', [], true],
+    ['runtime_root', 'state', false],
+    ['database', 'sqlite', false],
+    ['dry_run', true, false],
+    ['max_concurrent_jobs', 1, false],
+    ['command_env', ['PATH', 'HOME'], true],
+    ['session_env', ['PATH', 'HOME'], true],
+    ['tracker', { kind: 'github' }, true],
+    ['attachments', { max_files: 10, max_total_mb: 50, kinds: { png: 10, jpg: 10, jpeg: 10, gif: 10, webp: 10, pdf: 20, md: 10, txt: 10, log: 10 } }, false],
+    ['notify', { enabled: false }, true],
+    ['dashboard', { bind: '127.0.0.1:5199' }, false],
+    ['telemetry', { enabled: false }, true],
+  ];
+  const written = defaults.filter(([key]) => draft.get(key) === undefined);
+  for (const [key, value, flow] of written) draft.set([key], value, flow);
+  if (written.length > 0) deps.io.out(`      wrote ${written.map(([key]) => key).join(', ')}; edit them in ${draft.file} at any time.\n`);
+
+  const secrets = draft.path('secrets_file')!;
+  if (!existsSync(secrets)) {
+    mkdirSync(dirname(secrets), { recursive: true, mode: 0o700 });
+    writeFileSync(secrets, '# Secrets of AgentsAtWork, one KEY=VALUE per line. Keep the mode at 600.\n', { mode: 0o600 });
+  }
+  readSecrets(secrets);
+  ok(deps.io, `places: secrets in ${secrets}, state in ${draft.path('runtime_root')}, dry run ${draft.get('dry_run') === true ? 'on' : 'off'}`);
+}
+
+function readSecrets(file: string): Record<string, string> {
+  try {
+    return readEnvFile(file);
+  } catch (error) {
+    if (error instanceof EnvFileError) throw new SetupStop(error.message);
+    throw error;
+  }
+}
+
+/** Set one KEY=VALUE in the secrets file, replacing a line of the same key, and keep it at mode 600. */
+function setSecret(file: string, key: string, value: string): void {
+  const lines = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter((line, index, all) => line !== '' || index < all.length - 1) : [];
+  const kept = lines.filter((line) => line.split('=')[0]?.trim() !== key);
+  writeFileSync(file, `${[...kept, `${key}=${value}`].join('\n')}\n`, { mode: 0o600 });
+  chmodSync(file, 0o600);
+}
+
+/**
+ * Step 3, the pack (decision 19): a copy of the example pack beside the config, every role on the
+ * agent tool the team uses, made the team's own later with onboard. The answers are asked before
+ * anything is written, and `pack` is set in the config last, so a run stopped halfway asks again.
+ * A config that already names a pack is asked nothing.
+ */
+async function packStep(draft: Draft, deps: SetupDeps): Promise<Pack> {
+  if (draft.get('pack') === undefined) {
+    const example = loadPack(deps.examplePack);
+    const tool = await askTool(example, deps);
+    const models: Record<string, string> = {};
+    for (const role of Object.keys(example.roles)) models[role] = await askModel(role, tool, example, deps);
+    const copy = join(draft.dir, 'pack');
+    if (!existsSync(copy)) cpSync(deps.examplePack, copy, { recursive: true });
+    setRoles(join(copy, 'pack.yaml'), tool, models);
+    deps.io.out(`      copied the example pack to ${copy}, every role on ${tool}; agentsatwork onboard makes it your team's own, and roles on different tools are set in its pack.yaml.\n`);
+    draft.set(['pack'], 'pack');
+  }
+  try {
+    const pack = loadPack(draft.path('pack')!);
+    ok(deps.io, `pack: ${pack.name} version ${pack.version}, ${Object.keys(pack.roles).length} roles`);
+    return pack;
+  } catch (error) {
+    if (error instanceof ConfigError || error instanceof PackNotFoundError) throw new SetupStop(`${error.message}\nCorrect the pack, or point pack in ${draft.file} at the right folder.`);
+    throw error;
+  }
+}
+
+/** The agent tool every role runs on, one of the harness adapters, suggesting the example pack's own. */
+async function askTool(example: Pack, deps: SetupDeps): Promise<string> {
+  const tools = Object.keys(deps.harnesses);
+  const suggested = harnessesUsed(example).find((id) => tools.includes(id)) ?? tools[0]!;
+  deps.io.out('The agents run on an agent tool your team already uses, each job on the subscription of the person whose issue it is. Every role of the pack gets the tool you name; roles on different tools are a later edit of the pack.\n');
+  for (;;) {
+    const answer = (await deps.io.ask(`Which agent tool does your team use? ${tools.join(', ')} [${suggested}]: `)).trim() || suggested;
+    if (tools.includes(answer)) return answer;
+    deps.io.out(`"${answer}" is not one of ${tools.join(', ')}.\n`);
+  }
+}
+
+/**
+ * A role's model. The example pack's model is suggested when its role is on the same tool; for the
+ * other tools nothing is suggested (decision 19), and the person names it from the tool's own list.
+ */
+async function askModel(role: string, tool: string, example: Pack, deps: SetupDeps): Promise<string> {
+  const exampleRole = example.roles[role]!;
+  const suggested = exampleRole.harness === tool ? exampleRole.model : undefined;
+  if (suggested === undefined && role === Object.keys(example.roles)[0]) {
+    const format = tool === 'opencode' ? ' as provider/model' : '';
+    deps.io.out(`Name each role's model${format}, as ${tool} knows it. Setup suggests none for ${tool}: which models work depends on your plan, and they change often. ${tool}'s models: ${MODEL_PAGES[tool] ?? 'see its own documentation'}\n`);
+  }
+  for (;;) {
+    const answer = (await deps.io.ask(suggested === undefined ? `Model for the ${role}: ` : `Model for the ${role} [${suggested}]: `)).trim() || suggested;
+    if (answer !== undefined) return answer;
+  }
+}
+
+/** Write the tool and each role's model into a pack.yaml, its comments kept. */
+function setRoles(file: string, tool: string, models: Record<string, string>): void {
+  const doc = parseDocument(readFileSync(file, 'utf8'));
+  for (const [role, model] of Object.entries(models)) {
+    doc.setIn(['roles', role, 'harness'], tool);
+    doc.setIn(['roles', role, 'model'], model);
+  }
+  writeFileSync(file, doc.toString());
+}
+
+/** Step 5, the playground (decision 9): one of the company's own repositories, a copy so the original is never touched. */
+async function playground(draft: Draft, deps: SetupDeps): Promise<string> {
+  const { io } = deps;
+  const listed = draft.get('repos');
+  if (!Array.isArray(listed) || listed.length === 0) {
+    io.out(
+      [
+        'The first jobs run in a playground: a copy of one of your own repositories, so the original is never touched.',
+        'GitHub does not fork into the owner\'s own organization, and forking a private repository depends on the organization\'s policy,',
+        'so it is often a new repository with the code pushed into it. Its CI must run there: turn on GitHub Actions (off on a fork) and add the secrets the CI uses.',
+        '',
+      ].join('\n'),
+    );
+    const repo = (await io.ask('The playground repository (owner/name): ')).trim();
+    if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new SetupStop(`"${repo}" is not owner/name.`);
+    draft.set(['repos'], [repo], true);
+  }
+  const repo = String((draft.get('repos') as unknown[])[0]);
+  ok(io, `playground: ${repo}`);
+  return repo;
+}
+
+/**
+ * Steps 6 and 7, the two GitHub accounts (decision 16): what each is for, its login, a link that
+ * opens GitHub's new token page filled in, and the token, pasted hidden, checked as doctor checks it.
+ */
+async function githubAccount(who: 'coder' | 'reviewer', draft: Draft, repo: string, deps: SetupDeps): Promise<string> {
+  const { io } = deps;
+  const variable = who === 'coder' ? 'CODER_PAT' : 'REVIEWER_PAT';
+  const secrets = draft.path('secrets_file')!;
+  let login = draft.text('forge', who);
+  if (login === undefined) {
+    io.out(
+      who === 'coder'
+        ? `\nThe coder account pushes the agents' commits and opens the pull requests. It is a GitHub account of its own, with its own email, never a person's, and needs the Write role on ${repo}.\n`
+        : `\nThe reviewer account approves the pull requests. GitHub refuses an approval by a pull request's author, so it is a second account of its own, with its own email, and needs the Write role on ${repo} so its approval counts.\n`,
+    );
+    login = (await io.ask(`GitHub login of the ${who} account: `)).trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9](?:-?[A-Za-z0-9])*$/.test(login) || login.length > 39) throw new SetupStop(`"${login}" is not the name of a GitHub account.`);
+    if (who === 'reviewer' && login.toLowerCase() === draft.text('forge', 'coder')?.toLowerCase()) throw new SetupStop('The reviewer must be another account than the coder: GitHub refuses an approval by the pull request\'s author.');
+    if (draft.get('forge', 'kind') === undefined) draft.set(['forge', 'kind'], 'github');
+    draft.set(['forge', who], login);
+  }
+
+  let token: string | undefined = readSecrets(secrets)[variable];
+  for (;;) {
+    if (token === undefined) {
+      io.out(`\nSign in to GitHub as ${login}, open this link, choose "Only select repositories" and ${repo} (the link cannot choose them), check the page, and generate the token:\n\n  ${tokenLink(who, repo)}\n\n`);
+      token = (await io.askHidden(`Paste the ${who}'s token (it is not shown): `)).trim();
+      if (token === '') throw new SetupStop(`No token was given. Run setup again once the ${who}'s token is made.`);
+      setSecret(secrets, variable, token);
+    }
+    const problem = await accountProblem(who, login, token, repo, draft, deps);
+    if (problem === null) break;
+    io.out(render([problem.line]));
+    if (!problem.newToken) throw new SetupStop('Run setup again once that is done.');
+    const again = (await io.ask(`Paste a new ${who} token now? [Y/n] `)).trim().toLowerCase();
+    if (again.startsWith('n')) throw new SetupStop(`Run setup again once the ${who}'s token is right.`);
+    token = undefined;
+  }
+  ok(io, `${who}: the token of ${login}, with write access to ${repo}`);
+  return token;
+}
+
+/** GitHub's new fine-grained token page, filled in by its template parameters (since 2025-08-26). */
+export function tokenLink(who: 'coder' | 'reviewer', repo: string): string {
+  const params = new URLSearchParams({
+    name: `agentsatwork ${who}`,
+    description: `The ${who} account of AgentsAtWork, for ${repo}`,
+    target_name: repo.split('/')[0]!,
+    expires_in: '366',
+    ...PERMISSIONS[who],
+  });
+  return `https://github.com/settings/personal-access-tokens/new?${params.toString()}`;
+}
+
+/** What is wrong with an account's token, and whether a new token is the fix; null when nothing is. */
+async function accountProblem(who: 'coder' | 'reviewer', login: string, token: string, repo: string, draft: Draft, deps: SetupDeps): Promise<{ line: CheckLine; newToken: boolean } | null> {
+  const fail = (found: string, remedy: string, newToken = true) => ({ line: { area: 'Identities', passed: false, found: `${who}: ${found}`, remedy }, newToken });
+  const forge = deps.forge(token);
+  let seen: string;
+  try {
+    seen = (await forge.identity()).login;
+  } catch (error) {
+    if (!(error instanceof ForgeError)) throw error;
+    return fail(`GitHub refused the token: ${error.message}`, `Make a new token as ${login}.`);
+  }
+  if (seen.toLowerCase() !== login.toLowerCase()) {
+    return fail(`the token is of ${seen}, and the ${who} is ${login}`, `Make the token while signed in as ${login}. If ${login} is the wrong name, correct forge.${who} in ${draft.file} and run setup again.`);
+  }
+  if (who === 'reviewer' && seen.toLowerCase() === draft.text('forge', 'coder')?.toLowerCase()) {
+    return fail("the token is of the coder's own account", 'Make the token as the reviewer account.');
+  }
+  const line = who === 'reviewer' ? await reviewerAccess(repo, forge) : (await coderAccess(repo, forge)).line;
+  if (line.passed) return null;
+  // A token waiting for an organization owner's approval is right; only the owner can let it in.
+  const waiting = line.found.includes('reads only what anyone may read');
+  return { line: { ...line, found: `${who}: ${line.found}` }, newToken: !waiting };
+}
+
+/**
+ * Step 8, the repository config (decision 9): read from the default branch; when there is none, one
+ * is proposed with the stack detected and the commands for the person to confirm, written beside
+ * the config for them to commit. Setup writes nothing to GitHub.
+ */
+async function repoConfig(draft: Draft, repo: string, forge: ForgeAdapter, deps: SetupDeps): Promise<void> {
+  const facts = await forge.repository(repo);
+  const text = await forge.fileOnBranch(repo, facts.defaultBranch, REPO_CONFIG_FILE);
+  const proposal = join(draft.dir, `proposed${REPO_CONFIG_FILE}`);
+  if (text !== null) {
+    ok(deps.io, `repository config: ${repo} has ${REPO_CONFIG_FILE} on ${facts.defaultBranch}`);
+    if (existsSync(proposal)) rmSync(proposal);
+    return;
+  }
+  if (!existsSync(proposal)) {
+    try {
+      await proposeRepoConfig({ repo, defaultBranch: facts.defaultBranch, out: proposal, remoteUrl: forge.remoteUrl(repo), io: deps.io, executor: deps.executor, stacks: deps.stacks, environment: deps.environment });
+    } catch (error) {
+      if (error instanceof ProposalError || error instanceof ConfigError) throw new SetupStop(`${error.message}\nRun setup again to be asked again, or write ${REPO_CONFIG_FILE} by hand (docs/operations.md says what goes in it).`);
+      throw error;
+    }
+  }
+  throw new SetupStop(
+    [
+      `${repo} has no ${REPO_CONFIG_FILE} on ${facts.defaultBranch}. The proposal is in ${proposal}.`,
+      `Read it, commit it to ${facts.defaultBranch} of ${repo} as ${REPO_CONFIG_FILE}, and run setup again.`,
+      `To be asked again instead, delete ${proposal}.`,
+    ].join('\n'),
+  );
+}
+
+/** Step 9, the repository's settings on GitHub, by doctor's own checks: the ruleset, auto-merge, the label, the reviewer's access. */
+async function codeHost(repo: string, coder: ForgeAdapter, reviewer: ForgeAdapter, deps: SetupDeps): Promise<void> {
+  const lines = [...(await repository(repo, coder, deps)), await reviewerAccess(repo, reviewer)];
+  const failed = lines.filter((line) => !line.passed);
+  if (failed.length > 0) {
+    deps.io.out(render(failed));
+    throw new SetupStop(`Setup creates nothing on GitHub: a person with admin rights on ${repo} does the above, and runs setup again. A required check runs only where GitHub Actions is turned on.`);
+  }
+  ok(deps.io, `code host: ${repo} has its ruleset, auto-merge, and label, and the reviewer's approval counts`);
+}
+
+/** Step 10, the first person (decision 8): `people add` for whoever runs setup, their own logins checked by a session of one turn. */
+async function firstPerson(draft: Draft, pack: Pack, deps: SetupDeps): Promise<Config> {
+  let config = draft.config();
+  if (config.people.length === 0) {
+    deps.io.out(
+      '\nEach job runs on the agent logins of the person whose issue it is: their own subscription, so what each spent can be seen. Add yourself first; colleagues are added later with agentsatwork people add <email>.\n',
+    );
+    const email = (await deps.io.ask('Your email: ')).trim();
+    try {
+      await addPerson(email, config, { pack, harnesses: deps.harnesses, executor: deps.executor, environment: deps.environment, io: deps.io, ...(deps.now ? { now: deps.now } : {}) });
+    } catch (error) {
+      if (error instanceof PeopleError) throw new SetupStop(error.message);
+      throw error;
+    }
+    config = draft.config();
+  }
+  ok(deps.io, `people: ${config.people.map((person) => person.email).join(', ')}`);
+  return config;
+}
+
+/** Step 11, every check doctor makes. */
+async function doctor(config: Config, deps: SetupDeps): Promise<void> {
+  const doctorDeps: DoctorDeps = { executor: deps.executor, harnesses: deps.harnesses, stacks: deps.stacks, forge: deps.forge, environment: deps.environment, ...(deps.now ? { now: deps.now } : {}) };
+  const lines = await runDoctor(config, doctorDeps);
+  const failed = lines.filter((line) => !line.passed);
+  if (failed.length > 0) {
+    deps.io.out(render(failed));
+    throw new SetupStop(`${failed.length} of doctor's ${lines.length} checks failed. Do what each says, and run setup again.`);
+  }
+  ok(deps.io, `doctor: all ${lines.length} checks passed`);
+}
+
+const UNIT = 'agentsatwork';
+
+/** The systemd unit (decision 10): a system unit, run as the runtime's account. */
+export function unitFile(config: Config, deps: Pick<SetupDeps, 'command' | 'environment' | 'home'>): string {
+  return [
+    '[Unit]',
+    'Description=AgentsAtWork runtime',
+    'After=network-online.target',
+    'Wants=network-online.target',
+    '',
+    '[Service]',
+    `User=${config.runtimeUser}`,
+    `WorkingDirectory=${dirname(config.file)}`,
+    // The env lists of the config pick from what the runtime is started with.
+    `Environment=PATH=${deps.environment.PATH ?? '/usr/local/bin:/usr/bin:/bin'}`,
+    `Environment=HOME=${deps.home}`,
+    `ExecStart=${deps.command[0]} ${deps.command[1]} start --config ${config.file}`,
+    'Restart=on-failure',
+    'RestartSec=10',
+    // A stop lets the sessions under way finish; one still going after this is recovered at the next start.
+    'TimeoutStopSec=15min',
+    '',
+    '[Install]',
+    'WantedBy=multi-user.target',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Step 12, the service (decision 10): the unit file written into the account's folder, the sudo lines
+ * printed for a person who may run them, then a wait and a check that the service runs and the
+ * dashboard answers. Setup never runs sudo.
+ */
+async function service(config: Config, deps: SetupDeps): Promise<void> {
+  const { io } = deps;
+  const run = (shell: string) => deps.executor.run({ command: { shell }, cwd: '/', env: { PATH: deps.environment.PATH ?? '' }, timeoutMs: 30_000 });
+  if ((await run('command -v systemctl')).exitCode !== 0) {
+    throw new SetupStop(`This machine has no systemd, and the runtime runs as a systemd service on the server. Run setup on the Linux server, or start the runtime by hand: agentsatwork start --config ${config.file}`);
+  }
+  const url = `http://${config.dashboard.host.includes(':') ? `[${config.dashboard.host}]` : config.dashboard.host}:${config.dashboard.port}`;
+  const active = async () => (await run(`systemctl is-active --quiet ${UNIT}`)).exitCode === 0;
+  if (!(await active())) {
+    const unit = join(deps.home, `${UNIT}.service`);
+    writeFileSync(unit, unitFile(config, deps));
+    io.out(
+      [
+        '',
+        `The service file is in ${unit}. A person who may use sudo runs:`,
+        '',
+        `  sudo cp ${unit} /etc/systemd/system/${UNIT}.service`,
+        '  sudo systemctl daemon-reload',
+        `  sudo systemctl enable --now ${UNIT}`,
+        '',
+        '',
+      ].join('\n'),
+    );
+    await io.ask('Press Enter once they ran. ');
+    if (!(await active())) throw new SetupStop(`The service does not run. Its log says why: journalctl -u ${UNIT} -n 50\nRun setup again once it runs.`);
+  }
+  if (!(await deps.healthy(`${url}/healthz`))) throw new SetupStop(`The service runs, and the dashboard does not answer at ${url}. Its log says why: journalctl -u ${UNIT} -n 50`);
+  ok(io, `service: ${UNIT} runs, and the dashboard answers at ${url}`);
+}
+
+/** The end (decisions 17 and 18): the SSH tunnel to the dashboard, and the first issue, which the person files as themselves. */
+function finish(config: Config, repo: string, deps: SetupDeps): void {
+  const port = config.dashboard.port;
+  deps.io.out(
+    [
+      '',
+      'Everything is checked, and the runtime runs.',
+      '',
+      'The dashboard listens on this machine only. Reach it from your own machine through SSH:',
+      '',
+      `  ssh -N -L ${port}:127.0.0.1:${port} <you>@${deps.host}`,
+      '',
+      `and open http://127.0.0.1:${port}/dashboard there.`,
+      '',
+      `The first job: on GitHub, as yourself, open an issue in ${repo}, assigned to @${config.forge.coder}, in the shape docs/getting-started.md shows.`,
+      `It runs on your own agent logins${config.dryRun ? ', as a dry run: nothing is pushed while dry_run is true' : ''}.`,
+      '',
+    ].join('\n'),
+  );
+}

@@ -1,0 +1,280 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ForgeError, type ForgeAdapter } from '../../src/adapters/forge/forge.js';
+import type { HarnessAdapter } from '../../src/adapters/harness/harness.js';
+import { STACKS } from '../../src/adapters/stack/stacks.js';
+import { parseConfig } from '../../src/runtime/config/config.js';
+import { fail, pass } from '../../src/runtime/doctor/check.js';
+import { loadPack } from '../../src/runtime/pack/pack.js';
+import type { ExecResult, Executor } from '../../src/runtime/executor/executor.js';
+import { hostExecutor } from '../../src/runtime/executor/host.js';
+import { SetupStop, runSetup, tokenLink, type SetupDeps } from '../../src/runtime/setup/setup.js';
+
+const EXAMPLE_PACK = fileURLToPath(new URL('../../packs/example', import.meta.url));
+
+const REPO_CONFIG =
+  'stack: node\nbase_branch: main\napproval: required\ncommands: { build: "true", test: "true", test_files: "true {files}", timeout_min: 1, whole_suite_in_session: true }\ntest_paths: ["test/**"]\nmigrations: { enabled: false }\ncoverage: { enabled: false }\n' +
+  'protected_paths: []\nhuman_merge_paths: []\nrequired_checks: { source: ruleset }\nauto_merge_label: auto-merge\nisolation: host\n';
+
+let dir: string;
+let printed: string;
+let answers: string[];
+let hidden: string[];
+/** Whether systemd says the service runs. */
+let active: boolean;
+/** What the code host says, per token. */
+let host: { accounts: Record<string, string>; admitted: boolean; repoConfig: string | null; remote: string };
+
+const file = () => join(dir, 'agentsatwork.yaml');
+
+const result = (exitCode: number, stdout = ''): ExecResult => ({ exitCode, ended: 'exited', stdout, stderr: '', durationMs: 1 });
+
+/** This machine, with systemd as a stand-in: it runs the service once a person has run the sudo lines. */
+const executor: Executor = {
+  ...hostExecutor,
+  run: (request, signal) => {
+    if ('shell' in request.command && request.command.shell === 'command -v systemctl') return Promise.resolve(result(0, '/usr/bin/systemctl\n'));
+    if ('shell' in request.command && request.command.shell.startsWith('systemctl is-active')) return Promise.resolve(result(active ? 0 : 3));
+    return hostExecutor.run(request, signal);
+  },
+};
+
+/** Claude Code as a stand-in: installed, and a session works on the token "good". */
+const claude: HarnessAdapter = {
+  id: 'claude-code',
+  capabilities: () => ({ resume: true, sessionId: true, systemPrompt: true, reportsCostUsd: true, reportsTokens: true }),
+  check: async () => [pass('Harness', 'claude-code: claude 2.1.325'), pass('Harness', 'claude-code: logged in (oauth_token)')],
+  login: {
+    kind: 'token',
+    how: 'They run "claude setup-token".',
+    renewAfterDays: 335,
+    present: (folder) => existsSync(join(folder, 'token')),
+    env: (folder) => ({ TOKEN: readFileSync(join(folder, 'token'), 'utf8') }),
+    save: (folder, token) => writeFileSync(join(folder, 'token'), token, { mode: 0o600 }),
+  },
+  run: async (request) => ({ sessionId: 's', isError: request.env.TOKEN !== 'good', turns: 1, resultText: request.env.TOKEN === 'good' ? 'ready' : 'Invalid bearer token' }),
+  reconstruct: () => null,
+  view: () => ({ steps: [], context: null }),
+  interactive: async () => 0,
+};
+
+const forge = (token: string): ForgeAdapter =>
+  ({
+    identity: async () => {
+      const login = host.accounts[token];
+      if (login === undefined) throw new ForgeError('Bad credentials');
+      return { login };
+    },
+    repository: async () => ({ defaultBranch: 'main', canPush: true, autoMergeAllowed: true }),
+    admitted: async () => {
+      if (!host.admitted) throw new ForgeError('HTTP 403: the token waits for approval');
+    },
+    fileOnBranch: async () => host.repoConfig,
+    requiredChecks: async () => ['build'],
+    mergeWay: async () => ({ kind: 'auto', method: 'squash' }),
+    hasLabel: async () => true,
+    remoteUrl: () => host.remote,
+  }) as unknown as ForgeAdapter;
+
+const deps = (changes: Partial<SetupDeps> = {}): SetupDeps => ({
+  io: {
+    out: (text) => (printed += text),
+    ask: async (question) => {
+      printed += question;
+      if (question.startsWith('Press Enter once they ran')) active = true;
+      return answers.shift() ?? '';
+    },
+    askHidden: async (question) => {
+      printed += question;
+      return hidden.shift() ?? '';
+    },
+    runInTerminal: async () => 1,
+  },
+  user: 'agentsatwork',
+  home: join(dir, 'home'),
+  host: 'server1',
+  nodeVersion: '24.21.0',
+  environment: { PATH: process.env.PATH, HOME: join(dir, 'home') },
+  executor,
+  harnesses: { 'claude-code': claude },
+  stacks: STACKS,
+  forge,
+  examplePack: EXAMPLE_PACK,
+  command: ['/usr/bin/node', '/opt/agentsatwork/dist/runtime/cli.js'],
+  healthy: async () => true,
+  now: () => new Date('2026-11-26T10:00:00Z'),
+  ...changes,
+});
+
+const setup = (changes: Partial<SetupDeps> = {}) => runSetup(file(), deps(changes));
+
+/** The account, then the pack: the suggested tool and each role's suggested model, taken with Enter. */
+const START: readonly string[] = ['', '', '', '', ''];
+
+/** An agent tool as a stand-in, installed or not. */
+const tool = (id: string, installed: boolean): HarnessAdapter => ({
+  ...claude,
+  id,
+  check: async () => [installed ? pass('Harness', `${id}: ${id} 1.0.0`) : fail('Harness', `${id}: the ${id} program is not on the PATH that session_env passes on`, `Install ${id}.`)],
+});
+
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'agentsatwork-setup-test-')));
+  mkdirSync(join(dir, 'home'));
+  printed = '';
+  answers = [];
+  hidden = [];
+  active = false;
+  host = { accounts: { 'coder-token': 'coder-bot', 'reviewer-token': 'reviewer-bot' }, admitted: true, repoConfig: REPO_CONFIG, remote: '' };
+});
+
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('agentsatwork setup', () => {
+  it('walks from nothing to a running service, writing each answer down, and a second run asks nothing', async () => {
+    // The account and the pack, the playground, the two accounts, the person, and the Enter after the sudo lines.
+    answers = [...START, 'acme/api', 'coder-bot', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
+    hidden = ['coder-token', 'reviewer-token', 'good'];
+    await setup();
+
+    const config = parseConfig(readFileSync(file(), 'utf8'), file());
+    expect(config).toMatchObject({
+      runtimeUser: 'agentsatwork',
+      dryRun: true,
+      repos: ['acme/api'],
+      people: [{ email: 'dana@acme.example', github: 'dana-acme' }],
+      forge: { coder: 'coder-bot', reviewer: 'reviewer-bot', coderToken: 'coder-token', reviewerToken: 'reviewer-token' },
+      pack: join(dir, 'pack'),
+    });
+    expect(statSync(join(dir, 'env')).mode & 0o777).toBe(0o600);
+    expect(existsSync(join(dir, 'pack', 'pack.yaml'))).toBe(true);
+    // Neither token is ever printed.
+    expect(printed).not.toContain('coder-token');
+    expect(printed).toContain(tokenLink('coder', 'acme/api'));
+    expect(printed).toContain('sudo systemctl enable --now agentsatwork');
+    expect(printed).toContain('ssh -N -L 5199:127.0.0.1:5199 <you>@server1');
+    expect(printed).toContain('assigned to @coder-bot');
+    const unit = readFileSync(join(dir, 'home', 'agentsatwork.service'), 'utf8');
+    expect(unit).toContain('User=agentsatwork\n');
+    expect(unit).toContain(`ExecStart=/usr/bin/node /opt/agentsatwork/dist/runtime/cli.js start --config ${file()}\n`);
+
+    printed = '';
+    answers = [];
+    hidden = [];
+    await setup();
+    expect(printed).not.toContain('?');
+    expect(printed.match(/^ok {4}/gm)).toHaveLength(13);
+  });
+
+  it('asks for the account name first, and on another account prints the lines to make it and switch, writing nothing', async () => {
+    answers = ['svc-agents'];
+    await expect(setup()).rejects.toThrow('sudo useradd --create-home --shell /bin/bash svc-agents');
+    expect(existsSync(file())).toBe(false);
+  });
+
+  it('fills the token link with the owner, a year, and the permissions of each account', () => {
+    const link = new URL(tokenLink('reviewer', 'acme/api'));
+    expect(link.origin + link.pathname).toBe('https://github.com/settings/personal-access-tokens/new');
+    expect(Object.fromEntries(link.searchParams)).toEqual({ name: 'agentsatwork reviewer', description: 'The reviewer account of AgentsAtWork, for acme/api', target_name: 'acme', expires_in: '366', contents: 'read', pull_requests: 'write' });
+  });
+
+  it('asks for a new token when one is of another account, and stops without asking when a token waits for its organization', async () => {
+    answers = [...START, 'acme/api', 'coder-bot', 'y'];
+    hidden = ['reviewer-token', 'coder-token'];
+    host.admitted = false;
+    await expect(setup()).rejects.toBeInstanceOf(SetupStop);
+    expect(printed).toContain('FAIL  Identities  coder: the token is of reviewer-bot, and the coder is coder-bot');
+    expect(printed).toContain("the coder's token reads only what anyone may read");
+    expect(printed).toContain('Pending requests');
+    // The second token was kept, so the next run checks it again without asking.
+    expect(readFileSync(join(dir, 'env'), 'utf8')).toContain('CODER_PAT=coder-token\n');
+  });
+
+  it('proposes the repository config from a clone, with the stack detected and the commands confirmed, and stops for it to be committed', async () => {
+    const origin = join(dir, 'origin');
+    mkdirSync(origin);
+    writeFileSync(join(origin, 'package.json'), JSON.stringify({ name: 'api', devDependencies: { vitest: '^4.0.0' } }));
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: origin, env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+    git('init', '--quiet', '--initial-branch', 'main');
+    git('add', '.');
+    git('commit', '--quiet', '-m', 'start');
+    host.remote = origin;
+    host.repoConfig = null;
+
+    // Through the accounts, then Enter for every proposed value but the test paths.
+    answers = [...START, 'acme/api', 'coder-bot', 'reviewer-bot', '', '', '', '', 'test/**, src/**/*.test.ts'];
+    hidden = ['coder-token', 'reviewer-token'];
+    await expect(setup()).rejects.toThrow(`commit it to main of acme/api as .agentsatwork.yml, and run setup again`);
+    const proposal = readFileSync(join(dir, 'proposed.agentsatwork.yml'), 'utf8');
+    expect(proposal).toContain('stack: node\n');
+    expect(proposal).toContain('  build: "npm ci && npm run build"\n');
+    expect(proposal).toContain('  test_files: "npx vitest run {files}"\n');
+    expect(proposal).toContain('test_paths: ["test/**","src/**/*.test.ts"]\n');
+    expect(printed).toContain('Stack, found: node');
+
+    // Asked once: the next run points at the proposal again.
+    printed = '';
+    await expect(setup()).rejects.toThrow('The proposal is in');
+    expect(printed).not.toContain('Stack, found');
+  });
+
+  it('puts every role of the copied pack on the tool the team names, suggesting no model for a tool other than the example pack\'s', async () => {
+    // The account, a tool that is not one, then codex, and each role's model, the first asked twice.
+    answers = ['', 'cursor', 'codex', '', 'codex-big', 'codex-small', 'codex-big'];
+    await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
+    expect(printed).toContain('"cursor" is not one of claude-code, codex.');
+    expect(printed).toContain("codex's models: https://learn.chatgpt.com/docs/models");
+    expect(printed).toContain('Model for the engineer: ');
+    expect(printed).not.toContain('Model for the engineer [');
+    const pack = loadPack(join(dir, 'pack'));
+    expect(Object.fromEntries(Object.entries(pack.roles).map(([name, role]) => [name, `${role.harness} ${role.model}`]))).toEqual({
+      engineer: 'codex codex-big',
+      reviewer: 'codex codex-small',
+      'test-engineer': 'codex codex-big',
+    });
+    // The pack's comments are kept, and the next run, with the pack named, asks nothing about it.
+    expect(readFileSync(join(dir, 'pack', 'pack.yaml'), 'utf8')).toContain('# The example company pack.');
+    expect(printed).toContain('ok    agent tool: codex: codex 1.0.0');
+    printed = '';
+    await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
+    expect(printed).not.toContain('Which agent tool');
+  });
+
+  it('suggests the example pack\'s own models for its tool, and asks nothing about a pack the config already names', async () => {
+    answers = [...START];
+    await expect(setup()).rejects.toBeInstanceOf(SetupStop);
+    const example = loadPack(EXAMPLE_PACK);
+    for (const [name, role] of Object.entries(example.roles)) expect(printed).toContain(`Model for the ${name} [${role.model}]: `);
+
+    rmSync(dir, { recursive: true });
+    mkdirSync(join(dir, 'home'), { recursive: true });
+    writeFileSync(file(), `runtime_user: agentsatwork\npack: ${EXAMPLE_PACK}\n`);
+    printed = '';
+    answers = [];
+    await expect(setup()).rejects.toBeInstanceOf(SetupStop);
+    expect(printed).not.toContain('Which agent tool');
+    expect(printed).toContain('ok    pack: example version 1, 3 roles');
+  });
+
+  it('names every missing program in one stop, the agent tool among them', async () => {
+    answers = [...START];
+    const bare = { ...executor, run: (request: Parameters<Executor['run']>[0], signal?: AbortSignal) => ('shell' in request.command && request.command.shell === 'command -v gh' ? Promise.resolve(result(1)) : executor.run(request, signal)) };
+    const stop = setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } });
+    await expect(stop).rejects.toThrow('Node 22.22.1 is too old');
+    expect(printed).not.toContain('ok    programs');
+    await expect(setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } })).rejects.toThrow(
+      /gh is not installed[\s\S]*claude-code: the claude-code program is not on the PATH[\s\S]*The engineer, reviewer, test-engineer roles use it[\s\S]*Run setup again once they are installed\./,
+    );
+  });
+
+  it('stops at the service until it runs, with the line that shows its log', async () => {
+    answers = [...START, 'acme/api', 'coder-bot', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
+    hidden = ['coder-token', 'reviewer-token', 'good'];
+    const stuck = { ...executor, run: (request: Parameters<Executor['run']>[0], signal?: AbortSignal) => ('shell' in request.command && request.command.shell.startsWith('systemctl is-active') ? Promise.resolve(result(3)) : executor.run(request, signal)) };
+    await expect(setup({ executor: stuck })).rejects.toThrow('journalctl -u agentsatwork -n 50');
+  });
+});

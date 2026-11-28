@@ -1,0 +1,90 @@
+# The example company pack. Copy the folder, then make it yours: the agents under agents/, the
+# standards your team follows, and the numbers below.
+#
+# Every key must be written. There are no built-in defaults: a key left out or misspelled
+# refuses to start and is named.
+
+name: example
+version: 1
+
+# One entry per agent. Each needs agents/<name>.md beside this file. Whether an agent may change
+# files (read_only) is written in that file, not here.
+roles:
+  engineer:
+    harness: claude-code
+    model: claude-opus-5-5
+    max_turns: 200
+    timeout_min: 45
+    skills: [write-migration]
+  reviewer:
+    harness: claude-code
+    model: claude-fable-5-2
+    max_turns: 80
+    timeout_min: 20
+    skills: []
+  test-engineer:
+    harness: claude-code
+    model: claude-opus-5-5
+    max_turns: 120
+    timeout_min: 30
+    skills: []
+
+# Roles that run in the review loop. Add more for a multi-reviewer loop.
+reviewers: [reviewer]
+
+# The least severe kind of finding that goes back to the engineer to be fixed: Critical, High,
+# Medium, or Low. Low sends every finding back. High sends only Critical and High, and the rest are
+# reported and left as they are. A lower setting means more fix rounds, each a paid session and a
+# paid review, within the review_rounds cap below.
+fix_severity: Low
+
+# Which role runs which phase. Every phase must be listed.
+phases:
+  generate: engineer
+  implement: engineer
+  build_repair: engineer
+  migrate: engineer
+  tests: test-engineer
+  coverage_topup: test-engineer
+  # Makes the new tests fail with the change undone, when the proof finds they do not.
+  fix_proof: engineer
+  fix_findings: engineer
+  fix_ci: engineer
+  address_review: engineer
+  answer_question: engineer
+  resolve_conflict: engineer
+  # Explains a park to a person, with steps. Only a read-only role may do it.
+  triage: reviewer
+
+# Overrides of the phase map by changed path, first match wins. For example:
+#   - { paths: ["web/**"], role: frontend-engineer, phases: [fix_findings, fix_ci] }
+routes: []
+
+# Each is the number of times that loop's action may run before the job parks.
+caps:
+  build_repairs: 10
+  migrations: 3
+  review_rounds: 10
+  coverage_topups: 3
+  # Sessions to make the new tests fail with the change undone; past it the job parks.
+  proof_fixes: 3
+  ci_fixes: 4
+  human_review_rounds: 3
+  question_rounds: 10
+  conflict_resolutions: 2
+  session_recoveries: 1
+  # How often a pull request the merge queue threw out, with nothing wrong with it, is handed over again.
+  merge_queue_evictions: 3
+  job_hours: 6
+  job_cost_usd: 25
+  job_tokens: 8000000
+  job_turns: 1500
+
+# The share of changed lines the tests must run, in percent, and the flows that run the coverage
+# gate. A repository that cannot measure coverage says so in its .agentsatwork.yml, and then the gate
+# does not run there. Falling short never parks a job: the test-engineer adds tests up to
+# coverage_topups times, and the pull request says what was reached.
+coverage_target: 75
+coverage_gate:
+  greenfield: true
+  brownfield: false
