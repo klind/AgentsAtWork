@@ -1484,7 +1484,9 @@ alternative was to write the gap down and wait for container mode.
   working in the repository. The look, decided by Kristian the same day: tweakcn's "Modern
   Minimal" shadcn theme as it is (neutral grays, one blue, `oklch(0.6231 0.1880 259.8145)`, Inter,
   JetBrains Mono, and Source Serif 4, a 0.375rem radius, faint shadows), dark by default with its
-  light mode behind a toggle, and no other accent color: every action button is solid blue, except Cancel and Decline, which are
+  light mode behind a toggle (its backgrounds, and the sidebar's that matches each, changed by
+  Kristian on 2026-11-28: `#121212` in dark mode, `#cfcfcf` in light mode, where white cards
+  on white stood out only by their borders), and no other accent color: every action button is solid blue, except Cancel and Decline, which are
   outline buttons whose confirm dialog has the one red button (Kristian, 2026-11-28). Status
   colors are added in the theme's own style (a dark tint, colored text, a thin border): red for a
   job that needs a person, green for merged, yellow for warnings and dry run; a job in progress is
