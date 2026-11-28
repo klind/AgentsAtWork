@@ -368,7 +368,8 @@ those the engineer declined for a reason the reviewer accepted. Each has:
 
 Under the job's heading, a stage bar shows the stages the job goes through as dots on a line
 (Received, Worktree, Implement, Build, Review, Tests, Approval when the job asks for it, Pull
-request, CI and review, Merge, Merged), blue up to the stage it is at. That dot is ringed and pulses
+request, CI and review, Merge, Merged), blue up to the furthest stage it has reached, also after a fix loops it back to Build. The
+dot of the stage it is at now is ringed and pulses
 while the job works there, red when it waits there for a person, and gray when it was cancelled there.
 
 Below that are the job's cost, turns, running time, and last change, and then the ledger in three

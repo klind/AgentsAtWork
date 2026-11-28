@@ -34,19 +34,29 @@ export interface Progress {
   at: number;
   /** `working` at a stage now, `parked` there for a person, `cancelled` there, `done` once merged. */
   how: 'working' | 'parked' | 'cancelled' | 'done';
+  /**
+   * The furthest stage the job has reached, never before `at`. A job that loops back, say from
+   * Review to Build after a fix, keeps the stages it reached blue (Kristian, 2026-11-29).
+   */
+  furthest: number;
 }
 
 /**
  * A parked or cancelled job is placed at the stage of the state it left for NeedsHuman or Cancelled,
- * read from the ledger's last transition into it. -1 when no stage is known.
+ * read from the ledger's last transition into it. -1 when no stage is known. The furthest stage is
+ * read from every transition in the ledger.
  */
 export function progressOf(job: Pick<Job, 'state' | 'approvalRequired'>, ledger: readonly LedgerEntry[]): Progress {
   const stages = stagesOf(job);
   const index = (state: string | null) => (state === null ? -1 : stages.findIndex((stage) => stage.states.includes(state)));
-  if (job.state === 'Merged') return { at: stages.length - 1, how: 'done' };
+  const reached = (at: number) =>
+    ledger.reduce((most, entry) => (entry.kind === 'Transition' ? Math.max(most, index(entry.from), index(entry.to)) : most), at);
+  if (job.state === 'Merged') return { at: stages.length - 1, how: 'done', furthest: stages.length - 1 };
   if (job.state === 'NeedsHuman' || job.state === 'Cancelled') {
     const left = [...ledger].reverse().find((entry) => entry.kind === 'Transition' && entry.to === job.state);
-    return { at: index(left?.from ?? null), how: job.state === 'NeedsHuman' ? 'parked' : 'cancelled' };
+    const at = index(left?.from ?? null);
+    return { at, how: job.state === 'NeedsHuman' ? 'parked' : 'cancelled', furthest: reached(at) };
   }
-  return { at: index(job.state), how: 'working' };
+  const at = index(job.state);
+  return { at, how: 'working', furthest: reached(at) };
 }

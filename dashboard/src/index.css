@@ -110,6 +110,21 @@
   --status-idle: oklch(0.7155 0 0);
 }
 
+/* A slow swell and fade, the halo on the stage bar's current dot (Kristian, 2026-11-29). */
+@theme {
+  --animate-breathe: breathe 2.4s ease-in-out infinite alternate;
+  @keyframes breathe {
+    from {
+      transform: scale(0.6);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(1.5);
+      opacity: 0.15;
+    }
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

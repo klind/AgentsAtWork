@@ -101,7 +101,13 @@ describe('the stage bar', () => {
     expect(at('Implementing')).toBe('Implement');
     expect(at('Fixing')).toBe('Review');
     expect(at('FixingCi')).toBe('CI and review');
-    expect(progressOf({ state: 'Merged', approvalRequired: false }, [])).toEqual({ at: labels(false).length - 1, how: 'done' });
+    expect(progressOf({ state: 'Merged', approvalRequired: false }, [])).toEqual({ at: labels(false).length - 1, how: 'done', furthest: labels(false).length - 1 });
+  });
+
+  it('keeps the furthest stage reached when the job loops back to an earlier one', () => {
+    const ledger = [entry('Transition', { from: 'BuildGate', to: 'Reviewing' }), entry('Transition', { from: 'Fixing', to: 'BuildGate' })];
+    const back = progressOf({ state: 'BuildGate', approvalRequired: false }, ledger);
+    expect([labels(false)[back.at], labels(false)[back.furthest], back.how]).toEqual(['Build', 'Review', 'working']);
   });
 
   it('places a parked or cancelled job at the stage it left, read from the ledger', () => {
