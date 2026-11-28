@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { HarnessAdapter, SessionRequest } from '../../src/adapters/harness/harness.js';
 import { parseConfig, type Config } from '../../src/runtime/config/config.js';
 import { hostExecutor } from '../../src/runtime/executor/host.js';
-import type { Pack } from '../../src/runtime/pack/pack.js';
+import type { Teampack } from '../../src/runtime/teampack/teampack.js';
 import { PeopleError, addPerson, type AddIo } from '../../src/runtime/people/add.js';
 import { installedAt } from '../../src/runtime/people/people.js';
 
@@ -18,7 +18,7 @@ runtime_root: state
 database: sqlite
 dry_run: true
 max_concurrent_jobs: 1
-pack: pack
+teampack: teampack
 repos: [acme/api]
 command_env: [PATH]
 session_env: [PATH]
@@ -72,7 +72,7 @@ const codex: HarnessAdapter = {
   },
 };
 
-const pack = (harness: string) => ({ roles: { engineer: { harness, model: 'a-model' } } }) as unknown as Pack;
+const teampack = (harness: string) => ({ roles: { engineer: { harness, model: 'a-model' } } }) as unknown as Teampack;
 
 const io = (): AddIo => ({
   out: (text) => (printed += text),
@@ -93,7 +93,7 @@ const io = (): AddIo => ({
 
 const config = (): Config => parseConfig(readFileSync(join(dir, 'agentsatwork.yaml'), 'utf8'), join(dir, 'agentsatwork.yaml'), () => ({}));
 const add = (email: string, harness: HarnessAdapter = claude) =>
-  addPerson(email, config(), { pack: pack(harness.id), harnesses: { [harness.id]: harness }, executor: hostExecutor, environment: { PATH: '/usr/bin' }, io: io(), now: () => new Date('2026-11-26T10:00:00Z') });
+  addPerson(email, config(), { teampack: teampack(harness.id), harnesses: { [harness.id]: harness }, executor: hostExecutor, environment: { PATH: '/usr/bin' }, io: io(), now: () => new Date('2026-11-26T10:00:00Z') });
 const folder = (tool = 'claude-code') => join(dir, 'people', 'dana@acme.example', tool);
 
 beforeEach(() => {

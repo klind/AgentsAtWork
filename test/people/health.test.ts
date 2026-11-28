@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { HarnessAdapter } from '../../src/adapters/harness/harness.js';
 import { hostExecutor } from '../../src/runtime/executor/host.js';
 import { payload, type Notification } from '../../src/runtime/notify/notify.js';
-import type { Pack } from '../../src/runtime/pack/pack.js';
+import type { Teampack } from '../../src/runtime/teampack/teampack.js';
 import { CHECKED_FILE, lastLoginRound, loginRoundDue, runLoginRound, type LoginRoundDeps } from '../../src/runtime/people/health.js';
 import { recordInstalled } from '../../src/runtime/people/people.js';
 
@@ -52,7 +52,7 @@ const deps = (now: string, changes: Partial<LoginRoundDeps> = {}): LoginRoundDep
   people,
   harnesses: [claude],
   peopleDir: dir,
-  pack: { roles: { engineer: { harness: 'claude-code', model: 'a-model' } } } as unknown as Pack,
+  teampack: { roles: { engineer: { harness: 'claude-code', model: 'a-model' } } } as unknown as Teampack,
   base: { PATH: '/usr/bin' },
   executor: hostExecutor,
   secretPaths: [],

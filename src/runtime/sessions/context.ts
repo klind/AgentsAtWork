@@ -1,8 +1,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import type { Pack } from '../pack/pack.js';
+import type { Teampack } from '../teampack/teampack.js';
 
-/** Where the pack's standards are left in the worktree, with the index the prompts point to. */
+/** Where the teampack's standards are left in the worktree, with the index the prompts point to. */
 export const STANDARDS_DIR = join('.agent', 'standards');
 export const STANDARDS_INDEX = join(STANDARDS_DIR, 'INDEX.md');
 
@@ -44,22 +44,22 @@ function titleOf(path: string, name: string): string {
 }
 
 /**
- * Copy the pack's `standards/` folder into the worktree's `.agent/standards/`, fresh, with an
+ * Copy the teampack's `standards/` folder into the worktree's `.agent/standards/`, fresh, with an
  * `INDEX.md` that lists every file and its title (DESIGN.md section 7). Standards are always
- * loaded: every role reads the same ones. A pack without the folder leaves none, and the prompts
+ * loaded: every role reads the same ones. A teampack without the folder leaves none, and the prompts
  * say to read the index only when it is there.
  */
-export function leaveStandards(worktree: string, pack: Pack): string[] {
+export function leaveStandards(worktree: string, teampack: Teampack): string[] {
   const into = join(worktree, STANDARDS_DIR);
   rmSync(into, { recursive: true, force: true });
-  const from = join(pack.dir, 'standards');
+  const from = join(teampack.dir, 'standards');
   if (!existsSync(from)) return [];
   cpSync(from, into, { recursive: true });
   const files = markdownUnder(from).filter((file) => file !== 'INDEX.md');
   const lines = [
     '# Standards',
     '',
-    'The standards this team follows, copied from the company pack. Read the ones that bear on your task before you change anything.',
+    'The standards this team follows, copied from the teampack. Read the ones that bear on your task before you change anything.',
     '',
     ...files.map((file) => `- [${titleOf(join(from, file), file)}](${file.split('\\').join('/')})`),
     '',
@@ -74,18 +74,18 @@ export function leaveStandards(worktree: string, pack: Pack): string[] {
  * prompt: each skill's name, its one-line description, and where its file is. Empty when the role
  * has no skills.
  */
-export function leaveSkills(worktree: string, pack: Pack, roleName: string): string {
+export function leaveSkills(worktree: string, teampack: Teampack, roleName: string): string {
   const into = join(worktree, SKILLS_DIR);
   rmSync(into, { recursive: true, force: true });
-  const names = pack.roles[roleName]!.skills;
+  const names = teampack.roles[roleName]!.skills;
   if (names.length === 0) return '';
   mkdirSync(into, { recursive: true });
-  for (const name of names) cpSync(join(pack.dir, 'skills', name), join(into, name), { recursive: true });
+  for (const name of names) cpSync(join(teampack.dir, 'skills', name), join(into, name), { recursive: true });
   return [
     '# Skills',
     '',
     'Each skill is an instruction file for one kind of task. When your task is one of these, read the skill file first and follow it.',
     '',
-    ...names.map((name) => `- ${name}: ${pack.skills[name]!.description} Read ${join(SKILLS_DIR, name, 'SKILL.md').split('\\').join('/')}.`),
+    ...names.map((name) => `- ${name}: ${teampack.skills[name]!.description} Read ${join(SKILLS_DIR, name, 'SKILL.md').split('\\').join('/')}.`),
   ].join('\n');
 }

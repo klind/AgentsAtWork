@@ -8,9 +8,9 @@ import { PHASES, type Phase } from '../machine/effects.js';
 import type { BudgetCap } from '../machine/events.js';
 import { COUNTERS, type Counters, type Policy } from '../machine/policy.js';
 
-/** The company pack of DESIGN.md section 7, validated. */
-export interface Pack {
-  /** The pack folder, and the `pack.yaml` in it. */
+/** The teampack of DESIGN.md section 7, validated. */
+export interface Teampack {
+  /** The teampack folder, and the `teampack.yaml` in it. */
   dir: string;
   file: string;
   name: string;
@@ -34,7 +34,7 @@ export interface Pack {
   /** The task prompts, each from `prompts/phases/<name>.md`, placeholders not yet filled. */
   prompts: Record<PhasePrompt, string>;
   /**
-   * How the engineer runs the tests in its session (decided 2026-11-22), in the pack's words, from
+   * How the engineer runs the tests in its session (decided 2026-11-22), in the teampack's words, from
    * `prompts/test_runs/`: `scoped` for a repository whose `.agentsatwork.yml` says
    * `whole_suite_in_session: false`, `wholeSuite` for one that says true. The runtime gives the
    * engineer's prompts the one the repository chose, as `{{test_runs}}`.
@@ -64,8 +64,8 @@ export interface Role {
   prompt: string;
 }
 
-/** Reads a file of the pack, or answers undefined when there is none. */
-export type ReadPackFile = (path: string) => string | undefined;
+/** Reads a file of the teampack, or answers undefined when there is none. */
+export type ReadTeampackFile = (path: string) => string | undefined;
 
 function readIfThere(path: string): string | undefined {
   try {
@@ -87,12 +87,12 @@ const BUDGET_CAPS: readonly BudgetCap[] = ['job_hours', 'job_cost_usd', 'job_tok
 const TOP_LEVEL = ['name', 'version', 'roles', 'reviewers', 'fix_severity', 'phases', 'routes', 'caps', 'coverage_target', 'coverage_gate'] as const;
 
 /**
- * Validate the text of a `pack.yaml`, as strictly as the runtime config: every key must be written
+ * Validate the text of a `teampack.yaml`, as strictly as the runtime config: every key must be written
  * (decided 2026-10-03), so no cap, no phase, and no switch has a value hidden in code, and every
- * problem is reported at once, those of the agent files included. `read` reads a file of the pack.
+ * problem is reported at once, those of the agent files included. `read` reads a file of the teampack.
  */
-export function parsePack(text: string, dir: string, read: ReadPackFile = readIfThere): Pack {
-  const file = join(dir, 'pack.yaml');
+export function parseTeampack(text: string, dir: string, read: ReadTeampackFile = readIfThere): Teampack {
+  const file = join(dir, 'teampack.yaml');
   const reader = new Reader(text);
   const root = reader.root;
   if (!root) throw new ConfigError(file, reader.problems);
@@ -100,7 +100,7 @@ export function parsePack(text: string, dir: string, read: ReadPackFile = readIf
   // The values after `??` are never used: a missing or wrong key is a reported problem, and any
   // problem throws below. They only let validation carry on and report everything at once.
   root.must(...TOP_LEVEL);
-  const skillMap: Pack['skills'] = {};
+  const skillMap: Teampack['skills'] = {};
   const roleMap = roles(root, dir, read, skillMap);
   const known = (section: Section, key: string, role: string | undefined): string => {
     if (role !== undefined && !Object.hasOwn(roleMap, role)) section.problem(key, `no role named ${role} under roles`);
@@ -120,7 +120,7 @@ export function parsePack(text: string, dir: string, read: ReadPackFile = readIf
   const routeList = routes(root, known);
   const { counters, budget } = caps(root);
 
-  const pack: Pack = {
+  const teampack: Teampack = {
     dir,
     file,
     name: root.string('name') ?? '',
@@ -137,17 +137,17 @@ export function parsePack(text: string, dir: string, read: ReadPackFile = readIf
     coverageTarget: root.integer('coverage_target', { min: 0 }) ?? 0,
     skills: skillMap,
   };
-  if (pack.coverageTarget > 100) root.problem('coverage_target', 'must be at most 100');
+  if (teampack.coverageTarget > 100) root.problem('coverage_target', 'must be at most 100');
 
   root.done(TOP_LEVEL);
   if (reader.problems.length > 0) throw new ConfigError(file, reader.problems);
-  return pack;
+  return teampack;
 }
 
 const ROLE_KEYS = ['harness', 'model', 'max_turns', 'timeout_min', 'skills'] as const;
 
-function roles(root: Section, dir: string, read: ReadPackFile, skillMap: Pack['skills']): Pack['roles'] {
-  const result: Pack['roles'] = {};
+function roles(root: Section, dir: string, read: ReadTeampackFile, skillMap: Teampack['skills']): Teampack['roles'] {
+  const result: Teampack['roles'] = {};
   const section = root.section('roles');
   if (!section) return result;
   if (section.keys().length === 0) root.problem('roles', 'define at least one role');
@@ -166,7 +166,7 @@ function roles(root: Section, dir: string, read: ReadPackFile, skillMap: Pack['s
     const agentFile = join(dir, 'agents', `${name}.md`);
     // One place holds it (decided 2026-10-03), and it is not this file.
     if (role.has('read_only')) {
-      role.problem('read_only', `is not a pack.yaml setting: it is written in the agent file, ${agentFile}`);
+      role.problem('read_only', `is not a teampack.yaml setting: it is written in the agent file, ${agentFile}`);
       role.boolean('read_only');
     }
 
@@ -191,7 +191,7 @@ const SKILL_KEYS = ['name', 'description'] as const;
  * and a one-line description, then the instructions. Answers what is wrong, as one line, if
  * anything is.
  */
-function readSkill(dir: string, name: string, read: ReadPackFile): Skill | string {
+function readSkill(dir: string, name: string, read: ReadTeampackFile): Skill | string {
   const file = join(dir, 'skills', name, 'SKILL.md');
   const text = read(file);
   if (text === undefined) return `no skill file at ${file}`;
@@ -212,9 +212,9 @@ function readSkill(dir: string, name: string, read: ReadPackFile): Skill | strin
   }
 }
 
-/** Read the role's agent file. Its problems are reported with the pack's, each naming the file. */
-function agent(section: Section, name: string, agentFile: string, read: ReadPackFile): Agent {
-  // Never used: any problem throws once the whole pack has been checked.
+/** Read the role's agent file. Its problems are reported with the teampack's, each naming the file. */
+function agent(section: Section, name: string, agentFile: string, read: ReadTeampackFile): Agent {
+  // Never used: any problem throws once the whole teampack has been checked.
   const none: Agent = { description: '', readOnly: true, prompt: '' };
   const text = read(agentFile);
   if (text === undefined) {
@@ -230,9 +230,9 @@ function agent(section: Section, name: string, agentFile: string, read: ReadPack
   }
 }
 
-/** Every task prompt the runtime runs must be in the pack, and may use only placeholders the runtime fills. */
-function prompts(reader: Reader, dir: string, read: ReadPackFile): Pack['prompts'] {
-  const result = {} as Pack['prompts'];
+/** Every task prompt the runtime runs must be in the teampack, and may use only placeholders the runtime fills. */
+function prompts(reader: Reader, dir: string, read: ReadTeampackFile): Teampack['prompts'] {
+  const result = {} as Teampack['prompts'];
   for (const name of Object.keys(PHASE_PROMPTS) as PhasePrompt[]) {
     const file = join(dir, 'prompts', 'phases', `${name}.md`);
     const text = read(file);
@@ -256,7 +256,7 @@ function prompts(reader: Reader, dir: string, read: ReadPackFile): Pack['prompts
  * one of them. They are put into prompts as they are, so a placeholder in them would reach the agent
  * unfilled, and is refused.
  */
-function testRuns(reader: Reader, dir: string, read: ReadPackFile): Pack['testRuns'] {
+function testRuns(reader: Reader, dir: string, read: ReadTeampackFile): Teampack['testRuns'] {
   const one = (name: string): string => {
     const file = join(dir, 'prompts', 'test_runs', `${name}.md`);
     const text = read(file);
@@ -270,10 +270,10 @@ function testRuns(reader: Reader, dir: string, read: ReadPackFile): Pack['testRu
 
 type Known = (section: Section, key: string, role: string | undefined) => string;
 
-/** Every phase must be mapped, to a role the pack defines. There is no fallback role. */
-function phases(root: Section, known: Known): Pack['phases'] {
+/** Every phase must be mapped, to a role the teampack defines. There is no fallback role. */
+function phases(root: Section, known: Known): Teampack['phases'] {
   const section = root.section('phases');
-  const result = {} as Pack['phases'];
+  const result = {} as Teampack['phases'];
   if (!section) return result;
   section.must(...PHASES);
   for (const phase of PHASES) result[phase] = known(section, phase, section.string(phase));
@@ -301,9 +301,9 @@ function routes(root: Section, known: Known): Route[] {
 }
 
 /** All fifteen caps: the eleven loop counters the machine owns and the four job-wide ceilings. */
-function caps(root: Section): { counters: Counters; budget: Pack['budget'] } {
+function caps(root: Section): { counters: Counters; budget: Teampack['budget'] } {
   const counters = {} as Counters;
-  const budget = {} as Pack['budget'];
+  const budget = {} as Teampack['budget'];
   const section = root.section('caps');
   if (!section) return { counters, budget };
   section.must(...COUNTERS, ...BUDGET_CAPS);
@@ -326,16 +326,16 @@ function coverageGate(root: Section): Policy['coverageGate'] {
   return result;
 }
 
-export class PackNotFoundError extends Error {
+export class TeampackNotFoundError extends Error {
   constructor(file: string) {
-    super(`no pack at ${file}. The pack setting in the runtime config names the folder that holds pack.yaml.`);
+    super(`no teampack at ${file}. The teampack setting in the runtime config names the folder that holds teampack.yaml.`);
   }
 }
 
-/** Read and validate the pack in `dir`. It is `<dir>/pack.yaml` and nothing else. */
-export function loadPack(dir: string): Pack {
-  const file = join(dir, 'pack.yaml');
+/** Read and validate the teampack in `dir`. It is `<dir>/teampack.yaml` and nothing else. */
+export function loadTeampack(dir: string): Teampack {
+  const file = join(dir, 'teampack.yaml');
   const text = readIfThere(file);
-  if (text === undefined) throw new PackNotFoundError(file);
-  return parsePack(text, dir);
+  if (text === undefined) throw new TeampackNotFoundError(file);
+  return parseTeampack(text, dir);
 }

@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { HarnessAdapter, SessionRequest, SessionResult } from '../../src/adapters/harness/harness.js';
 import { hostExecutor } from '../../src/runtime/executor/host.js';
 import { git } from '../../src/runtime/git.js';
-import { loadPack } from '../../src/runtime/pack/pack.js';
+import { loadTeampack } from '../../src/runtime/teampack/teampack.js';
 import { ManifestError, outsideFolders, parseManifest, runGenerate, type GenerateRequest } from '../../src/runtime/sessions/generate.js';
 
-const PACK = loadPack(fileURLToPath(new URL('../../packs/example', import.meta.url)));
+const TEAMPACK = loadTeampack(fileURLToPath(new URL('../../teampacks/example', import.meta.url)));
 const OK: SessionResult = { sessionId: 'sess-1', isError: false, turns: 3, resultText: 'done' };
 const FAILED: SessionResult = { sessionId: 'sess-1', isError: true, errorKind: 'other', turns: 1, resultText: 'it broke' };
 
@@ -89,7 +89,7 @@ function request(agent: HarnessAdapter, changes: Partial<GenerateRequest> = {}):
     spec: 'Add a notes module.',
     worktree,
     branch: 'agentsatwork/1a2b3c4d-add-a-notes-module',
-    pack: PACK,
+    teampack: TEAMPACK,
     harnessFor: () => agent,
     executor: hostExecutor,
     envFor: () => ({ PATH: '/usr/bin:/bin' }),
@@ -151,12 +151,12 @@ describe('generating in passes', () => {
     expect(prompts[2]).toContain('This slice builds on:\ncreate-note.');
   });
 
-  it('runs the tests pass as the role the pack maps to tests, and the others as the one it maps to generate', async () => {
+  it('runs the tests pass as the role the teampack maps to tests, and the others as the one it maps to generate', async () => {
     const agent = harness([], wellBehaved);
     await runGenerate(request(agent));
     const models = agent.requests.map((one) => one.role.model);
-    expect(models).toEqual([PACK.roles.engineer!.model, PACK.roles.engineer!.model, PACK.roles.engineer!.model, PACK.roles['test-engineer']!.model, PACK.roles.engineer!.model]);
-    expect(agent.requests[3]!.systemPrompt).toBe(PACK.roles['test-engineer']!.prompt);
+    expect(models).toEqual([TEAMPACK.roles.engineer!.model, TEAMPACK.roles.engineer!.model, TEAMPACK.roles.engineer!.model, TEAMPACK.roles['test-engineer']!.model, TEAMPACK.roles.engineer!.model]);
+    expect(agent.requests[3]!.systemPrompt).toBe(TEAMPACK.roles['test-engineer']!.prompt);
   });
 
   it('asks the foundation once more for a manifest it cannot use, in the same session', async () => {

@@ -27,7 +27,7 @@ const LIMITS = { maxFiles: 3, maxTotalBytes: 2 * MB, kinds: { png: 1 * MB, md: 1
 
 /** The people list: klpcrap opens the issues. */
 const PEOPLE = [{ email: 'KP@acme.example', github: 'KLPcrap' }];
-/** The one agent tool the pack uses: a person's login to it is a file named `login` in their folder. */
+/** The one agent tool the teampack uses: a person's login to it is a file named `login` in their folder. */
 const TOOL = { id: 'claude-code', login: { kind: 'token', present: (folder: string) => existsSync(join(folder, 'login')), env: () => ({}) } } as unknown as HarnessAdapter;
 
 const sub = (overrides: Partial<SubIssue> = {}): SubIssue => ({
@@ -202,7 +202,7 @@ describe('issue intake and sync', () => {
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'agentsatwork-issues-'));
     await mkdir(join(root, 'jobs'), { recursive: true });
-    // klpcrap is on the list, with a login to the one tool the pack uses.
+    // klpcrap is on the list, with a login to the one tool the teampack uses.
     await mkdir(join(root, 'people', 'kp@acme.example', 'claude-code'), { recursive: true });
     await writeFile(join(root, 'people', 'kp@acme.example', 'claude-code', 'login'), '');
     scenario = await Scenario.start();
@@ -254,7 +254,7 @@ describe('issue intake and sync', () => {
       expect(writes[1]).toBe('unassign acme/api#12 klind');
     });
 
-    it('refuses an issue whose author has no login to a tool the pack uses, and names no email', async () => {
+    it('refuses an issue whose author has no login to a tool the teampack uses, and names no email', async () => {
       await rm(join(root, 'people', 'kp@acme.example', 'claude-code', 'login'));
       const { tracker, writes } = fakeTracker({ 'acme/api': [issue()] });
       await scanIssues(deps(tracker));

@@ -10,7 +10,7 @@ import type { Config } from '../config/config.js';
 import { ConfigError } from '../config/reader.js';
 import type { Executor } from '../executor/executor.js';
 import { ListedEnvError, listedEnvironment, sessionEnvironment, type EnvSetting } from '../executor/listed-env.js';
-import { PackNotFoundError, loadPack, type Pack } from '../pack/pack.js';
+import { TeampackNotFoundError, loadTeampack, type Teampack } from '../teampack/teampack.js';
 import { ageingLogin, liveLogin, missingLogin, type LiveCheckDeps, type LoginFinding } from '../people/health.js';
 import { harnessesUsed, loginDir } from '../people/people.js';
 import { REPO_CONFIG_FILE, parseRepoConfig, type RepoConfig } from '../repo/repo-config.js';
@@ -20,7 +20,7 @@ import { fail, pass, type CheckLine } from './check.js';
 
 export interface DoctorDeps {
   executor: Executor;
-  /** The adapters this runtime has, by the id a pack's role or a repo config names. */
+  /** The adapters this runtime has, by the id a teampack's role or a repo config names. */
   harnesses: Record<string, HarnessAdapter>;
   stacks: Record<string, StackAdapter>;
   /** The forge adapter working with the coder's token. */
@@ -43,7 +43,7 @@ export interface DoctorDeps {
 export const NOT_CHECKED = [
   "whether the reviewer's token may post a review: GitHub does not show a token's permissions, so give it Pull requests: Read and write, and Contents: Read",
   "each repository's toolchain: whether its build and test commands run (the pre-job check and the build gate find out)",
-  "whether the pack's reference samples build and pass their tests: build each one yourself after changing it",
+  "whether the teampack's reference samples build and pass their tests: build each one yourself after changing it",
   'for the tracker, whether each repository has issues turned on and the coder may comment on them and change their assignees',
 ];
 
@@ -59,8 +59,8 @@ export async function runDoctor(config: Config, deps: DoctorDeps): Promise<Check
 
   lines.push(...runtimeRoot(config), await storage(config, deps), await notifications(config, deps));
 
-  const pack = packOf(config, deps, lines);
-  if (pack) lines.push(...(await samples(pack, deps)));
+  const teampack = teampackOf(config, deps, lines);
+  if (teampack) lines.push(...(await samples(teampack, deps)));
   const commandEnv = environment('command_env', config.commandEnv, config, deps, lines);
   const sessionEnv = environment('session_env', config.sessionEnv, config, deps, lines);
 
@@ -69,7 +69,7 @@ export async function runDoctor(config: Config, deps: DoctorDeps): Promise<Check
   const ownPath = { PATH: deps.environment.PATH ?? '' };
   lines.push(await program('gh', ownPath, "the runtime's own PATH", 'Install the GitHub command-line tool, gh, where the runtime finds it.', deps));
 
-  if (pack && sessionEnv) lines.push(...(await people(config, pack, sessionEnv, deps)));
+  if (teampack && sessionEnv) lines.push(...(await people(config, teampack, sessionEnv, deps)));
 
   const token = config.forge.coderToken;
   if (token === undefined) {
@@ -99,13 +99,13 @@ export async function runDoctor(config: Config, deps: DoctorDeps): Promise<Check
 }
 
 /**
- * The agent tools the pack's roles use, and each person's login to each (DESIGN.md section 13,
+ * The agent tools the teampack's roles use, and each person's login to each (DESIGN.md section 13,
  * setup decisions 4, 5, 7, and 13): the program once, as a session would find it, then per person
  * whether their folder holds a login, the tool's own word on it, a token's age, and a session of
  * one turn on it, the same lines the runtime's daily look finds. The session is the one thing
  * doctor spends: one small turn per person and tool, on their own subscription.
  */
-async function people(config: Config, pack: Pack, sessionEnv: Record<string, string>, deps: DoctorDeps): Promise<CheckLine[]> {
+async function people(config: Config, teampack: Teampack, sessionEnv: Record<string, string>, deps: DoctorDeps): Promise<CheckLine[]> {
   const lines: CheckLine[] = [];
   if (config.people.length === 0) {
     lines.push(fail('People', `${config.file} lists no people, so every issue is refused`, 'Add the first person with agentsatwork people add <email>.'));
@@ -117,13 +117,13 @@ async function people(config: Config, pack: Pack, sessionEnv: Record<string, str
   try {
     const live: LiveCheckDeps = {
       peopleDir: config.peopleDir,
-      pack,
+      teampack,
       base: sessionEnvironment(config.sessionEnv, config.file, noGhLogin, deps.environment),
       executor: deps.executor,
       secretPaths: [config.secretsFile, config.peopleDir],
       ...(deps.loginTimeoutMs === undefined ? {} : { timeoutMs: deps.loginTimeoutMs }),
     };
-    for (const id of harnessesUsed(pack)) {
+    for (const id of harnessesUsed(teampack)) {
       const harness = deps.harnesses[id];
       if (!harness) continue;
       const [program] = await harness.check({ executor: deps.executor, env: sessionEnv, cwd });
@@ -241,15 +241,15 @@ async function notAdmitted(repo: string, who: 'coder' | 'reviewer', forge: Forge
 }
 
 /**
- * The pack's reference samples, which greenfield jobs build to (decided 2026-11-09): each folder
+ * The teampack's reference samples, which greenfield jobs build to (decided 2026-11-09): each folder
  * under `samples/` must be named after a stack this runtime has, and look like a project of that
- * stack. A pack without samples can still run brownfield jobs, so that is said, not failed. The
+ * stack. A teampack without samples can still run brownfield jobs, so that is said, not failed. The
  * samples are not built here: doctor changes nothing, and a build needs an install.
  */
-async function samples(pack: Pack, deps: DoctorDeps): Promise<CheckLine[]> {
-  const area = 'Pack';
-  const dir = join(pack.dir, 'samples');
-  if (!existsSync(dir)) return [pass(area, `no reference samples under ${dir}: greenfield jobs park until the pack has one for their stack`)];
+async function samples(teampack: Teampack, deps: DoctorDeps): Promise<CheckLine[]> {
+  const area = 'Teampack';
+  const dir = join(teampack.dir, 'samples');
+  if (!existsSync(dir)) return [pass(area, `no reference samples under ${dir}: greenfield jobs park until the teampack has one for their stack`)];
   const lines: CheckLine[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory()) continue;
@@ -379,28 +379,28 @@ function postgresTarget(url: string): string {
 // The names are the same for both databases; only the SQL of a numbered column differs.
 const migrations = await migrationProvider('sqlite').getMigrations();
 
-function packOf(config: Config, deps: DoctorDeps, lines: CheckLine[]): Pack | undefined {
-  const area = 'Pack';
-  let pack: Pack;
+function teampackOf(config: Config, deps: DoctorDeps, lines: CheckLine[]): Teampack | undefined {
+  const area = 'Teampack';
+  let teampack: Teampack;
   try {
-    pack = loadPack(config.pack);
+    teampack = loadTeampack(config.teampack);
   } catch (error) {
-    if (!(error instanceof ConfigError) && !(error instanceof PackNotFoundError)) throw error;
-    lines.push(fail(area, said(error), `Correct the pack, or point pack in ${config.file} at the right folder.`));
+    if (!(error instanceof ConfigError) && !(error instanceof TeampackNotFoundError)) throw error;
+    lines.push(fail(area, said(error), `Correct the teampack, or point teampack in ${config.file} at the right folder.`));
     return undefined;
   }
-  lines.push(pass(area, `${pack.name} version ${pack.version}: ${Object.keys(pack.roles).length} roles, every agent file, skill, and prompt found`));
-  for (const [name, role] of Object.entries(pack.roles)) {
+  lines.push(pass(area, `${teampack.name} version ${teampack.version}: ${Object.keys(teampack.roles).length} roles, every agent file, skill, and prompt found`));
+  for (const [name, role] of Object.entries(teampack.roles)) {
     if (deps.harnesses[role.harness]) continue;
     lines.push(
       fail(
         area,
         `role ${name} names the harness ${role.harness}, and this runtime has no such harness adapter`,
-        `Use one of: ${Object.keys(deps.harnesses).join(', ')} in ${pack.file}.`,
+        `Use one of: ${Object.keys(deps.harnesses).join(', ')} in ${teampack.file}.`,
       ),
     );
   }
-  return pack;
+  return teampack;
 }
 
 function environment(setting: EnvSetting, names: readonly string[], config: Config, deps: DoctorDeps, lines: CheckLine[]): Record<string, string> | undefined {

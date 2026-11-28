@@ -8,7 +8,7 @@ export const OPENING: Record<Conversation, string[]> = {
   interview: ['the PRD to read', 'the file to write the TRD to', 'the repository, as owner/name'],
   validate: ['the PRD', 'the TRD'],
   plan: ['the PRD', 'the repository, as owner/name', 'the folder of its local copy', 'the file to write the change plan to'],
-  onboard: ['the example pack folder and example runtime config of the AgentsAtWork installation', 'the working folder', 'the agent tools and stacks the runtime has'],
+  onboard: ['the example teampack folder and example runtime config of the AgentsAtWork installation', 'the working folder', 'the agent tools and stacks the runtime has'],
 };
 
 const SUMMARY: Record<Conversation, string> = {
@@ -16,7 +16,7 @@ const SUMMARY: Record<Conversation, string> = {
   interview: 'Interview for a TRD for something new, starting from its PRD.',
   validate: 'Check that every PRD requirement landed in the TRD, and patch the gaps.',
   plan: 'Plan a change to an existing repository from a PRD.',
-  onboard: 'Set up AgentsAtWork for a team: pack, configs, and a first dry-run job.',
+  onboard: 'Set up AgentsAtWork for a team: teampack, configs, and a first dry-run job.',
 };
 
 /** The tools shims are made for, and where each keeps them, as the files' own layout says. */

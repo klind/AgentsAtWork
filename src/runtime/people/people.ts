@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { HarnessAdapter } from '../../adapters/harness/harness.js';
 import type { Person } from '../config/config.js';
 import type { Executor } from '../executor/executor.js';
-import type { Pack } from '../pack/pack.js';
+import type { Teampack } from '../teampack/teampack.js';
 
 /**
  * The people whose issues become jobs, and their agent logins (DESIGN.md section 13, setup
@@ -33,14 +33,14 @@ export function personOfEmail(people: readonly Person[], email: string): Person 
   return people.find((person) => person.email.toLowerCase() === email.toLowerCase());
 }
 
-/** The ids of the agent tools the pack's roles use, in the order the roles name them. */
-export function harnessesUsed(pack: Pick<Pack, 'roles'>): string[] {
-  return [...new Set(Object.values(pack.roles).map((role) => role.harness))];
+/** The ids of the agent tools the teampack's roles use, in the order the roles name them. */
+export function harnessesUsed(teampack: Pick<Teampack, 'roles'>): string[] {
+  return [...new Set(Object.values(teampack.roles).map((role) => role.harness))];
 }
 
 /** The model of the first role that uses the tool, which a login check asks. */
-export function modelFor(pack: Pick<Pack, 'roles'>, harnessId: string): string {
-  return Object.values(pack.roles).find((role) => role.harness === harnessId)?.model ?? '';
+export function modelFor(teampack: Pick<Teampack, 'roles'>, harnessId: string): string {
+  return Object.values(teampack.roles).find((role) => role.harness === harnessId)?.model ?? '';
 }
 
 /** The file in a person's folder that says when each of their logins was installed, by tool. */

@@ -6,7 +6,7 @@ import type { HarnessAdapter } from '../../adapters/harness/harness.js';
 import type { Config, Person } from '../config/config.js';
 import type { Executor } from '../executor/executor.js';
 import { sessionEnvironment } from '../executor/listed-env.js';
-import type { Pack } from '../pack/pack.js';
+import type { Teampack } from '../teampack/teampack.js';
 import { harnessesUsed, installedAt, loginDir, modelFor, personDir, personOfEmail, personOfLogin, recordInstalled, tryLogin } from './people.js';
 
 /** Adding the person cannot go on; the message says why and what to do. */
@@ -23,7 +23,7 @@ export interface AddIo {
 }
 
 export interface AddDeps {
-  pack: Pack;
+  teampack: Teampack;
   harnesses: Record<string, HarnessAdapter>;
   executor: Executor;
   /** The environment the command was started from, which `session_env` picks from. */
@@ -35,7 +35,7 @@ export interface AddDeps {
 /**
  * `agentsatwork people add <email>` (DESIGN.md section 13, setup decision 8): the operator, on the
  * server, as the runtime's account, adds a person or renews their logins. It asks for the person's
- * GitHub login, then installs their login to each agent tool the pack uses: a Claude Code token the
+ * GitHub login, then installs their login to each agent tool the teampack uses: a Claude Code token the
  * person made with `claude setup-token`, pasted hidden; for Codex or OpenCode the tool's own login,
  * whose link and code the person approves from their own machine. Each new login is tried with a
  * session of one turn before it replaces anything, and only then is the person's line written into
@@ -50,9 +50,9 @@ export async function addPerson(email: string, config: Config, deps: AddDeps): P
   const person: Person = listed ?? { email, github: await githubLogin(email, config, io) };
   if (listed) io.out(`${listed.email} is on the list, with the GitHub login ${listed.github}. Their logins are looked at one by one.\n\n`);
 
-  const harnesses = harnessesUsed(deps.pack).map((id) => {
+  const harnesses = harnessesUsed(deps.teampack).map((id) => {
     const harness = deps.harnesses[id];
-    if (!harness) throw new PeopleError(`The pack's roles use the agent tool ${id}, and this runtime has no such harness adapter.`);
+    if (!harness) throw new PeopleError(`The teampack's roles use the agent tool ${id}, and this runtime has no such harness adapter.`);
     return harness;
   });
   // A session on the login sees what a job's session sees: session_env, and no gh or git login.
@@ -94,7 +94,7 @@ async function githubLogin(email: string, config: Config, io: AddIo): Promise<st
 async function install(person: Person, harness: HarnessAdapter, base: Record<string, string>, config: Config, deps: AddDeps, now: () => Date): Promise<void> {
   const { io } = deps;
   const folder = loginDir(config.peopleDir, person.email, harness.id);
-  const check = (at: string) => tryLogin(harness, { folder: at, base, model: modelFor(deps.pack, harness.id), executor: deps.executor, secretPaths: [config.secretsFile, config.peopleDir] });
+  const check = (at: string) => tryLogin(harness, { folder: at, base, model: modelFor(deps.teampack, harness.id), executor: deps.executor, secretPaths: [config.secretsFile, config.peopleDir] });
 
   io.out(`${harness.id}:\n`);
   if (harness.login.present(folder)) {

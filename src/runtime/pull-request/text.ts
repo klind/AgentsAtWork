@@ -12,7 +12,7 @@ export interface PullRequestTextInput {
   engineer: EngineerAccount;
   /** How many review rounds the job has had. */
   rounds: number;
-  /** The reviewer roles of the pack. */
+  /** The reviewer roles of the teampack. */
   reviewers: readonly string[];
   /** Every finding the reviews raised, open or resolved, with the engineer's answers. */
   findings: readonly JobFinding[];

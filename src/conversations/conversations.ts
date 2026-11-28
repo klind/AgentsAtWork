@@ -12,7 +12,7 @@ export type Conversation = (typeof CONVERSATIONS)[number];
 
 /** Where the scripts are: `conversations/` beside `src/` and `dist/`, whichever this runs from. */
 export const CONVERSATIONS_DIR = fileURLToPath(new URL('../../conversations', import.meta.url));
-export const EXAMPLE_PACK = fileURLToPath(new URL('../../packs/example', import.meta.url));
+export const EXAMPLE_TEAMPACK = fileURLToPath(new URL('../../teampacks/example', import.meta.url));
 export const EXAMPLE_CONFIG = fileURLToPath(new URL('../../agentsatwork.example.yaml', import.meta.url));
 
 /** The script of a conversation, as the harness gets it. */
@@ -128,7 +128,7 @@ export async function plan(options: { prd: string; repo: string; repoDir: string
 
 export async function onboard(deps: ConversationDeps): Promise<void> {
   await talk(deps, 'onboard', deps.io.cwd, [
-    `The example pack: ${EXAMPLE_PACK}`,
+    `The example teampack: ${EXAMPLE_TEAMPACK}`,
     `The example runtime config: ${EXAMPLE_CONFIG}`,
     `Your working folder: ${deps.io.cwd}`,
     `The agent tools this runtime has: ${deps.harnessIds.join(', ')}`,

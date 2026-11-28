@@ -22,7 +22,7 @@ import { render } from './doctor/check.js';
 import { hostExecutor } from './executor/host.js';
 import { ListedEnvError } from './executor/listed-env.js';
 import { stdoutLogger, type Logger } from './log.js';
-import { PackNotFoundError, loadPack } from './pack/pack.js';
+import { TeampackNotFoundError, loadTeampack } from './teampack/teampack.js';
 import { PeopleError, addPerson } from './people/add.js';
 import { runInTerminal } from '../adapters/harness/interactive.js';
 import type { Executor } from './executor/executor.js';
@@ -62,7 +62,7 @@ Conversations, in your own agent tool (--harness names it):
   interview         Interview for a TRD, then validate it   --prd <prd> --repo <owner/name> --out <trd>
   validate          Check a TRD covers its PRD              --prd <prd> --trd <trd>
   plan              Plan a change to existing code          --prd <prd> --repo <owner/name> --repo-dir <folder> --out <plan>
-  onboard           Set up a pack, configs, and a first job
+  onboard           Set up a teampack, configs, and a first job
   shims <folder>    Write the shims that start the conversations from inside your tool
 
 Options:
@@ -191,7 +191,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     if (command === 'people') {
       try {
         await addPerson(extra[1]!, config, {
-          pack: loadPack(config.pack),
+          teampack: loadTeampack(config.teampack),
           harnesses: io.harnesses ?? HARNESSES,
           executor: io.executor ?? hostExecutor,
           environment: io.env ?? process.env,
@@ -230,9 +230,9 @@ export async function main(argv: string[], io: Io): Promise<number> {
     io.logger.info('runtime started', {
       version: version(),
       ...effective(config),
-      packName: runtime.pack.name,
-      packVersion: runtime.pack.version,
-      caps: { ...runtime.pack.policy.caps, ...runtime.pack.budget },
+      teampackName: runtime.teampack.name,
+      teampackVersion: runtime.teampack.version,
+      caps: { ...runtime.teampack.policy.caps, ...runtime.teampack.budget },
       dashboard: url(runtime.address),
     });
     await aborted(io.signal);
@@ -240,7 +240,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
     await runtime.stop();
     return 0;
   } catch (error) {
-    const expected = [ConfigError, ConfigNotFoundError, EnvFileError, PackNotFoundError, ListedEnvError, StartupError].some(
+    const expected = [ConfigError, ConfigNotFoundError, EnvFileError, TeampackNotFoundError, ListedEnvError, StartupError].some(
       (kind) => error instanceof kind,
     );
     if (!expected) throw error;
@@ -272,7 +272,7 @@ async function setup(values: Values, io: Io): Promise<number> {
       harnesses: io.harnesses ?? HARNESSES,
       stacks: STACKS,
       forge: (coderToken) => githubForge({ executor: hostExecutor, coderToken, path: process.env.PATH ?? '' }),
-      examplePack: fileURLToPath(new URL('../../packs/example', import.meta.url)),
+      exampleTeampack: fileURLToPath(new URL('../../teampacks/example', import.meta.url)),
       command: [process.execPath, realpathSync(process.argv[1] ?? fileURLToPath(import.meta.url))],
       healthy: dashboardAnswers,
       ...io.setup,
@@ -439,7 +439,7 @@ function effective(config: Config): Record<string, unknown> {
     database: config.database.kind === 'sqlite' ? config.database.file : 'postgres',
     dryRun: config.dryRun,
     maxConcurrentJobs: config.maxConcurrentJobs,
-    pack: config.pack,
+    teampack: config.teampack,
     repos: config.repos,
     commandEnv: config.commandEnv,
     sessionEnv: config.sessionEnv,

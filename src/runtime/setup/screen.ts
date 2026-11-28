@@ -39,7 +39,7 @@ export class Screen {
     return this.options.color ? styleText(style, text, { validateStream: false }) : text;
   }
 
-  /** The heading of a step that asks something or explains itself: "Step 3 of 12 · The pack". */
+  /** The heading of a step that asks something or explains itself: "Step 3 of 12 · The teampack". */
   heading(step: number, of: number, title: string): void {
     this.io.out(`\n${this.style('bold', ` Step ${step} of ${of} · ${title}`)}\n\n`);
   }

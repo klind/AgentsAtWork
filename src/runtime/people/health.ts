@@ -5,7 +5,7 @@ import type { Person } from '../config/config.js';
 import type { Executor } from '../executor/executor.js';
 import type { Logger } from '../log.js';
 import type { Notifier } from '../notify/notify.js';
-import type { Pack } from '../pack/pack.js';
+import type { Teampack } from '../teampack/teampack.js';
 import { installedAt, loginDir, modelFor, tryLogin } from './people.js';
 
 /**
@@ -60,7 +60,7 @@ export function ageingLogin(person: Person, harness: HarnessAdapter, peopleDir: 
 
 export interface LiveCheckDeps {
   peopleDir: string;
-  pack: Pick<Pack, 'roles'>;
+  teampack: Pick<Teampack, 'roles'>;
   /** What a job's session sees without a login: `session_env`, and no gh or git login. */
   base: Record<string, string>;
   executor: Executor;
@@ -74,7 +74,7 @@ export async function liveLogin(person: Person, harness: HarnessAdapter, deps: L
   const tried = await tryLogin(harness, {
     folder,
     base: deps.base,
-    model: modelFor(deps.pack, harness.id),
+    model: modelFor(deps.teampack, harness.id),
     executor: deps.executor,
     secretPaths: deps.secretPaths,
     ...(deps.timeoutMs === undefined ? {} : { timeoutMs: deps.timeoutMs }),

@@ -1,6 +1,6 @@
 import { ConfigError, readFrontMatter } from '../config/reader.js';
 
-/** One agent definition: `agents/<role>.md` in the pack (DESIGN.md section 7). */
+/** One agent definition: `agents/<role>.md` in the teampack (DESIGN.md section 7). */
 export interface Agent {
   description: string;
   /**
@@ -16,7 +16,7 @@ const KEYS = ['name', 'description', 'read_only'] as const;
 
 /**
  * Validate an agent file: Markdown with YAML front matter, as strict as every other file an adopter
- * writes. `role` is the name the pack gives it, which the file must repeat exactly.
+ * writes. `role` is the name the teampack gives it, which the file must repeat exactly.
  */
 export function parseAgent(text: string, file: string, role: string): Agent {
   const { reader, root, body } = readFrontMatter(text, file);

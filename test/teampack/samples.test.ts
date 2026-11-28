@@ -5,14 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const SAMPLES = join(ROOT, 'packs', 'example', 'samples');
+const SAMPLES = join(ROOT, 'teampacks', 'example', 'samples');
 
 /**
- * A greenfield job builds to the pack's reference sample, so a sample that does not build teaches
- * the agent to write code that does not build. Each sample of the example pack is built and tested
+ * A greenfield job builds to the teampack's reference sample, so a sample that does not build teaches
+ * the agent to write code that does not build. Each sample of the example teampack is built and tested
  * here, with this repository's own tools.
  */
-describe("the example pack's reference samples", () => {
+describe("the example teampack's reference samples", () => {
   it('has a sample for every stack this runtime has, and nothing else', () => {
     expect(readdirSync(SAMPLES)).toEqual(['node']);
   });

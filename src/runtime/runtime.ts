@@ -25,7 +25,7 @@ import { scanIssues, syncIssues } from './intake/issues.js';
 import type { TrackerAdapter } from '../adapters/tracker/tracker.js';
 import { githubTracker } from '../adapters/tracker/github/github.js';
 import { stdoutLogger, type Logger } from './log.js';
-import { loadPack, type Pack } from './pack/pack.js';
+import { loadTeampack, type Teampack } from './teampack/teampack.js';
 import { loginRoundDue, runLoginRound } from './people/health.js';
 import { harnessesUsed } from './people/people.js';
 import { openDatabase } from './store/database.js';
@@ -36,7 +36,7 @@ export class StartupError extends Error {}
 
 export interface Runtime {
   readonly store: JobStore;
-  readonly pack: Pack;
+  readonly teampack: Teampack;
   /** Where the dashboard is listening. */
   readonly address: { host: string; port: number };
   /** Start no more work, let the work under way finish, then close the dashboard and the database. */
@@ -99,8 +99,8 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   const logger = options.logger ?? stdoutLogger;
   const tickMs = options.tickMs ?? TICK_MS;
 
-  // Read once, at startup: every cap and switch a job runs under comes from the pack.
-  const pack = loadPack(config.pack);
+  // Read once, at startup: every cap and switch a job runs under comes from the teampack.
+  const teampack = loadTeampack(config.teampack);
 
   // Checked now so a variable that is listed but not set stops the start, not a job's first build.
   const commandEnv = listedEnvironment('command_env', config.commandEnv, config.file);
@@ -152,13 +152,13 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   }
   // The same on every start of this runtime, so a restart finds its jobs still its own; another
   // runtime on another machine, or with another root, is another runner (DESIGN.md section 8).
-  const store = new JobStore(db, pack.policy, { logger, runnerId: `${hostname()}:${config.runtimeRoot}` });
+  const store = new JobStore(db, teampack.policy, { logger, runnerId: `${hostname()}:${config.runtimeRoot}` });
   await store.claimJobs();
 
   const dashboardUrl = `http://${config.dashboard.host.includes(':') ? `[${config.dashboard.host}]` : config.dashboard.host}:${config.dashboard.port}/dashboard`;
   const notify = config.notify ? { send: createNotifier({ format: config.notify.format, webhookUrl: config.notify.webhookUrl }), dashboardUrl } : undefined;
-  // The agent tools the pack's roles use, each person's login to which runs their jobs.
-  const toolsUsed = harnessesUsed(pack).flatMap((id) => HARNESSES[id] ?? []);
+  // The agent tools the teampack's roles use, each person's login to which runs their jobs.
+  const toolsUsed = harnessesUsed(teampack).flatMap((id) => HARNESSES[id] ?? []);
   // No agent reads the secrets file or anyone's logins, its own person's included.
   const secretPaths = [config.secretsFile, config.peopleDir];
 
@@ -180,7 +180,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     const worker = createEffectExecutor({
       store,
       runtimeRoot: config.runtimeRoot,
-      pack,
+      teampack,
       worktrees: new Worktrees({ runtimeRoot: config.runtimeRoot, remoteUrl: forge!.remoteUrl }),
       harnesses: HARNESSES,
       stacks: STACKS,
@@ -306,7 +306,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
       people: config.people,
       harnesses: toolsUsed,
       peopleDir: config.peopleDir,
-      pack,
+      teampack,
       base: sessionEnv,
       executor: hostExecutor,
       secretPaths,
@@ -409,7 +409,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   const { port } = server.address() as AddressInfo;
   return {
     store,
-    pack,
+    teampack,
     address: { host: config.dashboard.host, port },
     async stop() {
       stopped = true;

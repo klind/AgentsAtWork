@@ -1,6 +1,6 @@
 import type { Flow } from './job.js';
 
-/** Loop counters the machine owns. Each has a cap of the same name in the pack's `caps`. */
+/** Loop counters the machine owns. Each has a cap of the same name in the teampack's `caps`. */
 export const COUNTERS = [
   'build_repairs',
   'migrations',
@@ -45,8 +45,8 @@ export interface Policy {
 }
 
 /**
- * The numbers the machine's tests run with, and the ones the example pack ships. The runtime never
- * reads this: its policy comes from `pack.yaml`, which must state every cap (decided 2026-10-03).
+ * The numbers the machine's tests run with, and the ones the example teampack ships. The runtime never
+ * reads this: its policy comes from `teampack.yaml`, which must state every cap (decided 2026-10-03).
  */
 export const DEFAULT_POLICY: Policy = {
   caps: {

@@ -6,7 +6,7 @@ import type { RedBaseCheck } from './events.js';
  */
 
 /**
- * Phase names are the keys of the pack's phase map (DESIGN.md section 7), which must map every one.
+ * Phase names are the keys of the teampack's phase map (DESIGN.md section 7), which must map every one.
  * `tests` is the greenfield tests pass, which the `generate` session runs among its passes; nothing
  * queues it on its own. `triage` is the park triage, which runs as its own effect, never as a
  * `session`, and only as a read-only role.

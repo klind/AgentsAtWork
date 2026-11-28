@@ -28,7 +28,7 @@ export interface IssueDeps {
   coder: string;
   /**
    * The people whose issues become jobs, where their logins are kept, and the agent tools the
-   * pack's roles use (DESIGN.md section 13, setup decision 5): an issue's author must be on the
+   * teampack's roles use (DESIGN.md section 13, setup decision 5): an issue's author must be on the
    * list with a login to each of those tools.
    */
   people: { list: readonly Person[]; dir: string; harnesses: readonly HarnessAdapter[] };
@@ -356,7 +356,7 @@ async function take(deps: IssueDeps, repo: string, source: Source, assigned: boo
  * Whose agent logins run the issue's job (DESIGN.md section 13, setup decisions 5 and 6): the
  * person on the list whose GitHub login opened it, or, for an issue the runtime filed as the coder,
  * the person of the job it came from. Refused when the author is not on the list, or has no login
- * to a tool the pack uses; never run on another person's logins. The refusal names no email, since
+ * to a tool the teampack uses; never run on another person's logins. The refusal names no email, since
  * the comment is public. An issue the coder opened with no record of the runtime filing it waits
  * (assumption 106): the record is written a moment after the issue is made.
  */
@@ -393,7 +393,7 @@ async function personOf(deps: IssueDeps, repo: string, issue: Issue): Promise<{ 
   if (missing.length > 0) {
     return {
       problems: [
-        `${whose} has no ${missing.join(' or ')} login on the AgentsAtWork server, which this pack's agents use. Ask whoever runs AgentsAtWork to add it with \`agentsatwork people add <email>\`.`,
+        `${whose} has no ${missing.join(' or ')} login on the AgentsAtWork server, which this teampack's agents use. Ask whoever runs AgentsAtWork to add it with \`agentsatwork people add <email>\`.`,
       ],
     };
   }

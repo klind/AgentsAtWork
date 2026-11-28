@@ -34,10 +34,10 @@ describe('setup screen', () => {
 
   it('prints a check line with the name in a column, and colours only when asked', () => {
     const plain = screen();
-    plain.ui.ok('pack', 'example version 1, 3 roles');
-    expect(plain.io.printed).toBe(' ✓ pack              example version 1, 3 roles\n');
+    plain.ui.ok('teampack', 'example version 1, 3 roles');
+    expect(plain.io.printed).toBe(' ✓ teampack          example version 1, 3 roles\n');
     const colored = screen(80, true);
-    colored.ui.ok('pack', 'example');
+    colored.ui.ok('teampack', 'example');
     expect(colored.io.printed).toContain('\u001b[32m✓\u001b[39m');
   });
 

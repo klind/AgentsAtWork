@@ -96,23 +96,23 @@ Setup writes the settings that have a working value: the secrets file `env` besi
 telemetry off. Edit any of them in `agentsatwork.yaml` later; [operations.md](operations.md) says
 what each does.
 
-## 3. The pack
+## 3. The teampack
 
 Setup asks which agent tool your team uses, from a numbered list of `claude-code`, `codex`, and
 `opencode` (type the number or the name), and then each role's model: the engineer, the reviewer,
-and the test-engineer. For Claude Code it suggests the example pack's own models, and Enter takes
+and the test-engineer. For Claude Code it suggests the example teampack's own models, and Enter takes
 them. For Codex and OpenCode it suggests none, since
 which models work depends on your plan or provider; name them as the tool knows them (OpenCode's as
 `provider/model`), from the tool's own list of models.
 
-Setup then copies the example pack to `pack/` beside the config, with every role on that tool.
-Roles on different tools are an edit of `pack/pack.yaml`. `agentsatwork onboard --harness <tool>`
-later makes the pack your team's own: standards, a golden sample, reviewers. See
-[pack-authoring.md](pack-authoring.md).
+Setup then copies the example teampack to `teampack/` beside the config, with every role on that tool.
+Roles on different tools are an edit of `teampack/teampack.yaml`. `agentsatwork onboard --harness <tool>`
+later makes the teampack your team's own: standards, a golden sample, reviewers. See
+[teampack-authoring.md](teampack-authoring.md).
 
 ## 4. Programs
 
-Setup checks for Node 24, git, `gh`, and the agent tool the pack's roles use, as the runtime's
+Setup checks for Node 24, git, `gh`, and the agent tool the teampack's roles use, as the runtime's
 account finds them on the `PATH` the sessions get. When Claude Code or Codex is missing, setup
 offers to install it there and then, as the runtime's account and without `sudo`, with the tool's
 own installer; Enter says yes:

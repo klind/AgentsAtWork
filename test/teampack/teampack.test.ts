@@ -4,23 +4,23 @@ import { describe, expect, it } from 'vitest';
 import { ConfigError } from '../../src/runtime/config/reader.js';
 import { PHASES } from '../../src/runtime/machine/effects.js';
 import { COUNTERS, DEFAULT_POLICY } from '../../src/runtime/machine/policy.js';
-import { PackNotFoundError, loadPack, parsePack } from '../../src/runtime/pack/pack.js';
+import { TeampackNotFoundError, loadTeampack, parseTeampack } from '../../src/runtime/teampack/teampack.js';
 
-const EXAMPLE = fileURLToPath(new URL('../../packs/example', import.meta.url));
-const TEXT = readFileSync(`${EXAMPLE}/pack.yaml`, 'utf8');
-const DIR = '/packs/acme';
+const EXAMPLE = fileURLToPath(new URL('../../teampacks/example', import.meta.url));
+const TEXT = readFileSync(`${EXAMPLE}/teampack.yaml`, 'utf8');
+const DIR = '/teampacks/acme';
 
-/** The example pack's text with one line replaced, or removed when `to` is null. */
+/** The example teampack's text with one line replaced, or removed when `to` is null. */
 function edited(from: string, to: string | null): string {
   const lines = TEXT.split('\n');
   const at = lines.findIndex((line) => line.includes(from));
-  if (at < 0) throw new Error(`the example pack has no line containing "${from}"`);
+  if (at < 0) throw new Error(`the example teampack has no line containing "${from}"`);
   if (to === null) lines.splice(at, 1);
   else lines[at] = to;
   return lines.join('\n');
 }
 
-/** A pack folder that is not on disk: every skill file is there, and every agent file is a valid one. */
+/** A teampack folder that is not on disk: every skill file is there, and every agent file is a valid one. */
 function files(path: string): string | undefined {
   if (path.endsWith('prompts/phases/review.md')) return 'Review. {{changes}} Earlier: {{earlier_findings}} Requirements: {{requirements}}\n';
   if (path.endsWith('prompts/phases/implement.md')) return 'Implement. {{test_runs}}\n';
@@ -44,25 +44,25 @@ function files(path: string): string | undefined {
   return `---\nname: ${role}\ndescription: The ${role}.\nread_only: ${role === 'reviewer'}\n---\n\nYou are the ${role}.\n`;
 }
 
-/** Validate without touching the disk. `read` stands in for the files of the pack. */
+/** Validate without touching the disk. `read` stands in for the files of the teampack. */
 function problems(text: string, read: (path: string) => string | undefined = files): string[] {
   try {
-    parsePack(text, DIR, read);
+    parseTeampack(text, DIR, read);
   } catch (error) {
     if (error instanceof ConfigError) return error.problems.map((p) => `${p.path}: ${p.message}`);
     throw error;
   }
-  throw new Error('expected the pack to be rejected');
+  throw new Error('expected the teampack to be rejected');
 }
 
-describe('the example pack', () => {
-  const pack = loadPack(EXAMPLE);
+describe('the example teampack', () => {
+  const teampack = loadTeampack(EXAMPLE);
 
   it('loads from its folder, agent and skill files included', () => {
-    expect(pack.name).toBe('example');
-    expect(pack.file).toBe(`${EXAMPLE}/pack.yaml`);
-    expect(Object.keys(pack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer']);
-    expect(pack.roles.reviewer).toMatchObject({
+    expect(teampack.name).toBe('example');
+    expect(teampack.file).toBe(`${EXAMPLE}/teampack.yaml`);
+    expect(Object.keys(teampack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer']);
+    expect(teampack.roles.reviewer).toMatchObject({
       harness: 'claude-code',
       model: 'claude-fable-5-2',
       maxTurns: 80,
@@ -70,51 +70,51 @@ describe('the example pack', () => {
       skills: [],
       agentFile: `${EXAMPLE}/agents/reviewer.md`,
     });
-    expect(pack.roles.engineer!.skills).toEqual(['write-migration']);
-    expect(pack.reviewers).toEqual(['reviewer']);
-    expect(pack.routes).toEqual([]);
+    expect(teampack.roles.engineer!.skills).toEqual(['write-migration']);
+    expect(teampack.reviewers).toEqual(['reviewer']);
+    expect(teampack.routes).toEqual([]);
   });
 
   it('takes what an agent may do, and its prompt, from the agent file', () => {
-    expect(pack.roles.reviewer!.readOnly).toBe(true);
-    expect(pack.roles.engineer!.readOnly).toBe(false);
-    expect(pack.roles['test-engineer']!.readOnly).toBe(false);
-    expect(pack.roles.reviewer!.description).toContain('Reviews the job');
-    expect(pack.roles.reviewer!.prompt.startsWith('# Reviewer')).toBe(true);
+    expect(teampack.roles.reviewer!.readOnly).toBe(true);
+    expect(teampack.roles.engineer!.readOnly).toBe(false);
+    expect(teampack.roles['test-engineer']!.readOnly).toBe(false);
+    expect(teampack.roles.reviewer!.description).toContain('Reviews the job');
+    expect(teampack.roles.reviewer!.prompt.startsWith('# Reviewer')).toBe(true);
   });
 
   it('carries the task prompts for planning and implementing', () => {
-    expect(pack.prompts.plan).toContain('Write no production code in this step.');
-    expect(pack.prompts.implement).toContain('{{spec}}');
+    expect(teampack.prompts.plan).toContain('Write no production code in this step.');
+    expect(teampack.prompts.implement).toContain('{{spec}}');
   });
 
   it('tells the engineer to go red before green on a bug, to write its account, and how to run the tests, and the reviewer to check the red run', () => {
     for (const phase of ['implement', 'fix_findings', 'fix_ci', 'address_review'] as const) {
-      expect(pack.prompts[phase]).toContain('go red before green');
-      expect(pack.prompts[phase]).toContain('.agent/pull-request.md');
+      expect(teampack.prompts[phase]).toContain('go red before green');
+      expect(teampack.prompts[phase]).toContain('.agent/pull-request.md');
     }
-    expect(pack.prompts.review).toContain('A missing red run is a High\nfinding.');
-    expect(pack.testRuns.scoped).toContain('Do not run the whole test suite');
-    expect(pack.testRuns.wholeSuite).toContain('run the build and the whole test suite once');
+    expect(teampack.prompts.review).toContain('A missing red run is a High\nfinding.');
+    expect(teampack.testRuns.scoped).toContain('Do not run the whole test suite');
+    expect(teampack.testRuns.wholeSuite).toContain('run the build and the whole test suite once');
   });
 
   it('maps every phase, sending the test phases to the test engineer', () => {
-    expect(Object.keys(pack.phases)).toEqual([...PHASES]);
-    expect(pack.phases.implement).toBe('engineer');
-    expect(pack.phases.coverage_topup).toBe('test-engineer');
+    expect(Object.keys(teampack.phases)).toEqual([...PHASES]);
+    expect(teampack.phases.implement).toBe('engineer');
+    expect(teampack.phases.coverage_topup).toBe('test-engineer');
   });
 
   it('states every cap, and they are the numbers the machine was built and tested with', () => {
-    expect(pack.policy).toEqual(DEFAULT_POLICY);
-    expect(pack.budget).toEqual({ job_hours: 6, job_cost_usd: 25, job_tokens: 8000000, job_turns: 1500 });
-    expect(pack.coverageTarget).toBe(75);
+    expect(teampack.policy).toEqual(DEFAULT_POLICY);
+    expect(teampack.budget).toEqual({ job_hours: 6, job_cost_usd: 25, job_tokens: 8000000, job_turns: 1500 });
+    expect(teampack.coverageTarget).toBe(75);
   });
 });
 
-describe('a wrong pack refuses to load', () => {
-  it('names the one place it looked when there is no pack.yaml', () => {
-    expect(() => loadPack('/no/such/pack')).toThrow(PackNotFoundError);
-    expect(() => loadPack('/no/such/pack')).toThrow('no pack at /no/such/pack/pack.yaml');
+describe('a wrong teampack refuses to load', () => {
+  it('names the one place it looked when there is no teampack.yaml', () => {
+    expect(() => loadTeampack('/no/such/teampack')).toThrow(TeampackNotFoundError);
+    expect(() => loadTeampack('/no/such/teampack')).toThrow('no teampack at /no/such/teampack/teampack.yaml');
   });
 
   it('has no defaults: every top-level key left out is named', () => {
@@ -188,7 +188,7 @@ describe('a wrong pack refuses to load', () => {
   });
 
   it('carries each skill with its description', () => {
-    expect(parsePack(TEXT, DIR, files).skills).toEqual({ 'write-migration': { description: 'Do the write-migration task.' } });
+    expect(parseTeampack(TEXT, DIR, files).skills).toEqual({ 'write-migration': { description: 'Do the write-migration task.' } });
   });
 
   it('wants every task prompt the runtime runs, and only placeholders the runtime fills', () => {
@@ -256,9 +256,9 @@ describe('a wrong pack refuses to load', () => {
     ]);
   });
 
-  it('refuses read_only in pack.yaml and says where it belongs', () => {
+  it('refuses read_only in teampack.yaml and says where it belongs', () => {
     expect(problems(edited('timeout_min: 20', '    timeout_min: 20\n    read_only: true'))).toEqual([
-      `roles.reviewer.read_only: is not a pack.yaml setting: it is written in the agent file, ${DIR}/agents/reviewer.md`,
+      `roles.reviewer.read_only: is not a teampack.yaml setting: it is written in the agent file, ${DIR}/agents/reviewer.md`,
     ]);
   });
 

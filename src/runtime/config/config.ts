@@ -31,7 +31,7 @@ export interface Config {
   database: { kind: 'sqlite'; file: string } | { kind: 'postgres'; url: string };
   dryRun: boolean;
   maxConcurrentJobs: number;
-  pack: string;
+  teampack: string;
   /**
    * The allow list: `owner/name` exactly as written (decided 2026-10-03). A spec must name a repo
    * with the same casing; anything else is rejected.
@@ -90,7 +90,7 @@ const TOP_LEVEL = [
   'database',
   'dry_run',
   'max_concurrent_jobs',
-  'pack',
+  'teampack',
   'repos',
   'command_env',
   'session_env',
@@ -121,7 +121,7 @@ export function parseConfig(text: string, file: string, readSecrets: (path: stri
 
   // The values after `??` are never used: a setting that is missing or wrong is a reported problem,
   // and any problem throws below. They only let validation carry on and report everything at once.
-  root.must('secrets_file', 'runtime_user', 'runtime_root', 'database', 'dry_run', 'max_concurrent_jobs', 'pack');
+  root.must('secrets_file', 'runtime_user', 'runtime_root', 'database', 'dry_run', 'max_concurrent_jobs', 'teampack');
   const secretsValue = root.string('secrets_file');
   const secretsFile = secretsValue === undefined ? '' : path(secretsValue);
   const secrets = secretsValue === undefined ? {} : readSecrets(secretsFile);
@@ -138,7 +138,7 @@ export function parseConfig(text: string, file: string, readSecrets: (path: stri
     database: database(root, runtimeRoot, secrets),
     dryRun: root.boolean('dry_run') ?? true,
     maxConcurrentJobs: root.integer('max_concurrent_jobs', { min: 1 }) ?? 1,
-    pack: path(root.string('pack') ?? '.'),
+    teampack: path(root.string('teampack') ?? '.'),
     repos: repos(root),
     commandEnv: envList(root, 'command_env'),
     sessionEnv: envList(root, 'session_env'),

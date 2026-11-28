@@ -32,8 +32,8 @@ dry_run: true
 
 max_concurrent_jobs: 2
 
-# The company pack: agents, standards, rules.
-pack: ./packs/example
+# The teampack: agents, standards, rules.
+teampack: ./teampacks/example
 
 # Allow list. A spec must name a repo exactly as written here, same casing.
 # Everything about a repo (base branch, stack, commands) lives in its own .agentsatwork.yml.

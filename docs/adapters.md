@@ -7,7 +7,7 @@ registering it. The state machine, the safety rules, and the ledger do not chang
 
 | Kind | Interface | Registered in | Chosen by |
 |---|---|---|---|
-| Harness | `src/adapters/harness/harness.ts` | `HARNESSES` in `src/adapters/harness/harnesses.ts` | a role's `harness` in `pack.yaml`; `--harness` of a conversation |
+| Harness | `src/adapters/harness/harness.ts` | `HARNESSES` in `src/adapters/harness/harnesses.ts` | a role's `harness` in `teampack.yaml`; `--harness` of a conversation |
 | Stack | `src/adapters/stack/stack.ts` | `STACKS` in `src/adapters/stack/stacks.ts` | `stack` in a repository's `.agentsatwork.yml` |
 | Forge | `src/adapters/forge/forge.ts` | `forge.kind` in `src/runtime/config/config.ts`, built in `src/runtime/runtime.ts` and `src/runtime/cli.ts` | `forge.kind` in `agentsatwork.yaml` |
 | Tracker | `src/adapters/tracker/tracker.ts` | `tracker.kind` in `src/runtime/config/config.ts`, built in `src/runtime/runtime.ts` | `tracker.kind` in `agentsatwork.yaml` |
@@ -173,7 +173,7 @@ interface StackAdapter {
 ```
 
 - **`detect`** answers whether a folder looks like a project of the stack, from the files at its
-  root. `doctor` uses it to check a repository's `stack` and the pack's reference samples.
+  root. `doctor` uses it to check a repository's `stack` and the teampack's reference samples.
 - **`build`, `test`, `migrate`** run the repository's lines. `commandGates` in
   `src/adapters/stack/commands.ts` does this the same way for every stack: a gate passes when its
   line exits 0 within `timeout_min`, and `migrate` runs the add line only when the check line exits
@@ -211,7 +211,7 @@ export const goStack: StackAdapter = {
 3. Test the error signature against real logs of the stack's compiler, build tool, and test runner,
    and its readers against real CI logs of its test runners, as
    `test/adapters/stack/failed-tests.test.ts` does.
-4. To support greenfield jobs on it, add a reference sample at `samples/<id>/` in a pack.
+4. To support greenfield jobs on it, add a reference sample at `samples/<id>/` in a teampack.
 
 The conformance suite checks, for every registered stack: its id, that it recognizes its own
 projects and not another stack's, that the gates run the repository's lines and fail on a non-zero

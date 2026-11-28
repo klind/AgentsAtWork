@@ -13,10 +13,10 @@ import type { Logger } from '../log.js';
 import type { EffectSpec, Phase } from '../machine/effects.js';
 import type { BudgetCap, EventOf, JobEvent, RedBaseCheck } from '../machine/events.js';
 import { isTerminal, type State } from '../machine/states.js';
-import type { Pack } from '../pack/pack.js';
+import type { Teampack } from '../teampack/teampack.js';
 import { NoLogin, harnessesUsed, personDir, personsSessionEnv } from '../people/people.js';
 import { REPO_CONFIG_FILE, RepoConfigNotFoundError, parseRepoConfig, type RepoConfig } from '../repo/repo-config.js';
-import { renderPrompt } from '../pack/prompts.js';
+import { renderPrompt } from '../teampack/prompts.js';
 import { SAMPLE_DIR, runGenerate } from '../sessions/generate.js';
 import { runImplement } from '../sessions/implement.js';
 import { AnswersError, parseAnswers, type Answer } from '../sessions/answers.js';
@@ -80,9 +80,9 @@ import type { EffectExecutor } from './worker.js';
 export interface WorkerDeps {
   store: JobStore;
   runtimeRoot: string;
-  pack: Pack;
+  teampack: Teampack;
   worktrees: Worktrees;
-  /** The adapters this runtime has, by the id a pack's role or a repo config names. */
+  /** The adapters this runtime has, by the id a teampack's role or a repo config names. */
   harnesses: Record<string, HarnessAdapter>;
   stacks: Record<string, StackAdapter>;
   executor: Executor;
@@ -272,7 +272,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
   };
 
   /**
-   * The pre-job check: is git there, and could each agent tool the pack uses start a session right
+   * The pre-job check: is git there, and could each agent tool the teampack uses start a session right
    * now (its program is there, it is logged in). It costs a moment and no session, so a broken
    * environment parks the job at once with the doctor line as the reason (DESIGN.md section 13).
    * The rest of the checks belong to `doctor`.
@@ -283,7 +283,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const git = await deps.executor.run({ command: { shell: 'command -v git' }, cwd: deps.runtimeRoot, env: deps.commandEnv, timeoutMs: 10_000 });
     if (git.exitCode !== 0) failed.push('git is not on the PATH that command_env passes on');
     // Each tool as the job's sessions will see it: with the login of the job's person.
-    for (const harnessId of harnessesUsed(deps.pack)) {
+    for (const harnessId of harnessesUsed(deps.teampack)) {
       const harness = deps.harnesses[harnessId];
       if (!harness) continue;
       checked.push(harnessId);
@@ -478,7 +478,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
       spec: specOf(job),
       engineer: engineerAccountOf(job),
       rounds,
-      reviewers: deps.pack.reviewers,
+      reviewers: deps.teampack.reviewers,
       findings: await deps.store.findings(job.id),
       ...(measured === undefined ? {} : { coverage: measured }),
       ...(job.issueNumber === null ? {} : { issue: job.issueNumber }),
@@ -620,7 +620,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     }
     let body: string;
     if (spec.about === 'question-limit-reached') {
-      body = questionLimitText({ job: job.name, cap: deps.pack.policy.caps.question_rounds });
+      body = questionLimitText({ job: job.name, cap: deps.teampack.policy.caps.question_rounds });
     } else {
       // The merge may be done by now, and then there is nobody to tell anything to.
       if ((await deps.forge.status(ref)).state !== 'OPEN') return { commented: false, about: spec.about };
@@ -1075,14 +1075,14 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
 
   /**
    * Explain the park in plain words with steps a person can follow (decided 2026-11-21, DESIGN.md
-   * section 14 item 4), before the person is told of it. A read-only role of the pack's choosing
+   * section 14 item 4), before the person is told of it. A read-only role of the teampack's choosing
    * reads the job's worktree, its transcripts, and its history, and may search the web. It runs
    * whatever is left of the budget; its cost is booked to the job. It never fails the effect: what
    * went wrong is kept, and the person is told of the park with the raw reason and why.
    */
   const triage: Handler<'triage'> = async (job) => {
     if (job.state !== 'NeedsHuman') return { skipped: `the job is ${job.state}, no longer parked` };
-    const roleName = deps.pack.phases.triage;
+    const roleName = deps.teampack.phases.triage;
     const ledger = await deps.store.ledger(job.id);
     let cwd: string;
     let executor: Executor = deps.executor;
@@ -1096,8 +1096,8 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
         cwd = join(jobDir(job), 'triage');
         mkdirSync(cwd, { recursive: true });
       }
-      const harnessId = deps.pack.roles[roleName]!.harness;
-      if (!deps.harnesses[harnessId]) return { failure: `the pack gives the triage to role ${roleName}, whose harness ${harnessId} this runtime does not have` };
+      const harnessId = deps.teampack.roles[roleName]!.harness;
+      if (!deps.harnesses[harnessId]) return { failure: `the teampack gives the triage to role ${roleName}, whose harness ${harnessId} this runtime does not have` };
       const logs = join(jobDir(job), 'logs');
       rmSync(join(cwd, transcripts), { recursive: true, force: true });
       if (existsSync(logs)) cpSync(logs, join(cwd, transcripts), { recursive: true });
@@ -1109,14 +1109,14 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const outcome = await runTriage(
       {
         worktree: cwd,
-        pack: deps.pack,
-        harnessFor: (name) => deps.harnesses[deps.pack.roles[name]!.harness]!,
+        teampack: deps.teampack,
+        harnessFor: (name) => deps.harnesses[deps.teampack.roles[name]!.harness]!,
         executor,
         envFor: envOf(job),
         secretPaths: deps.secretPaths,
         logsDir: join(jobDir(job), 'logs'),
         onSession: ({ label, roleName: role, sessionId, transcriptPath }) =>
-          deps.store.sessionStarted({ jobId: job.id, label, role, harness: deps.pack.roles[role]!.harness, sessionId, transcriptPath }),
+          deps.store.sessionStarted({ jobId: job.id, label, role, harness: deps.teampack.roles[role]!.harness, sessionId, transcriptPath }),
         onEnded: (run) => deps.store.sessionBooked(run.transcriptPath, run.result),
         onSessionId: (transcriptPath, sessionId) => {
           deps.store.sessionIdReported(transcriptPath, sessionId).catch((error: unknown) => deps.logger.error('could not record the id of a session', { jobId: job.id, error: String(error) }));
@@ -1182,8 +1182,8 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
       links: links.length === 0 ? 'None.' : links.join('\n'),
       pull_request: checks,
       person_actions: personActions({
-        caps: deps.pack.policy.caps,
-        budget: deps.pack.budget,
+        caps: deps.teampack.policy.caps,
+        budget: deps.teampack.budget,
         jobPage,
         pullRequest: pullRequest === null || pullRequest.number === 0 ? null : pullRequest.url,
         issue,
@@ -1368,7 +1368,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     // Reviewed, and the code host has moved on since it was asked: the next round catches up.
     if (status.headSha !== head) throw new Stuck(`${pullRequest.url} moved to ${status.headSha.slice(0, 7)} while the worktree was brought to ${head.slice(0, 7)}`);
 
-    const body = approvalText({ job: job.name, rounds: (await deps.store.reviewRound(job.id)) - 1, reviewers: deps.pack.reviewers, findings: await deps.store.findings(job.id), head });
+    const body = approvalText({ job: job.name, rounds: (await deps.store.reviewRound(job.id)) - 1, reviewers: deps.teampack.reviewers, findings: await deps.store.findings(job.id), head });
     if (deps.dryRun) {
       deps.logger.info('dry run: the pull request is not approved', { jobId: job.id, pullRequest: pullRequest.url });
       await report(job, { type: 'ApprovedAndGreen' });
@@ -1522,15 +1522,15 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
   /** What every session of this job shares. Checks first that each role it may run has its harness here. */
   const sessionSetup = (job: Job, roleNames: readonly string[]): SessionSetup => {
     for (const roleName of roleNames) {
-      const harnessId = deps.pack.roles[roleName]!.harness;
+      const harnessId = deps.teampack.roles[roleName]!.harness;
       if (!deps.harnesses[harnessId]) {
-        throw new Stuck(`${deps.pack.file} gives role ${roleName} the harness ${harnessId}, and this runtime has no such harness adapter. It has: ${Object.keys(deps.harnesses).join(', ')}`);
+        throw new Stuck(`${deps.teampack.file} gives role ${roleName} the harness ${harnessId}, and this runtime has no such harness adapter. It has: ${Object.keys(deps.harnesses).join(', ')}`);
       }
     }
     return {
       worktree: worktreeOf(job).path,
-      pack: deps.pack,
-      harnessFor: (roleName) => deps.harnesses[deps.pack.roles[roleName]!.harness]!,
+      teampack: deps.teampack,
+      harnessFor: (roleName) => deps.harnesses[deps.teampack.roles[roleName]!.harness]!,
       executor: executorFor(job),
       envFor: envOf(job),
       secretPaths: deps.secretPaths,
@@ -1538,7 +1538,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
       attachmentsDir: join(jobDir(job), 'attachments'),
       // Every run is on record before its tool starts, and booked the moment it ends.
       onSession: ({ label, roleName, sessionId, transcriptPath }) =>
-        deps.store.sessionStarted({ jobId: job.id, label, role: roleName, harness: deps.pack.roles[roleName]!.harness, sessionId, transcriptPath }),
+        deps.store.sessionStarted({ jobId: job.id, label, role: roleName, harness: deps.teampack.roles[roleName]!.harness, sessionId, transcriptPath }),
       onEnded: (run) => deps.store.sessionBooked(run.transcriptPath, run.result),
       // Kept so the next start can end the process should this runtime die under it.
       onProcess: (transcriptPath, process) => {
@@ -1569,7 +1569,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     // base is taken off, since a waiting job spends nothing (decided 2026-11-22).
     const now = deps.store.time();
     const hours = (now.getTime() - Date.parse(since) - redBase.waitedOnBase(await deps.store.ledger(job.id), since, now)) / 3_600_000;
-    return { cap: reachedCap(spend, hours, deps.pack.budget), spent: { ...spend, hours: Math.round(hours * 100) / 100 } };
+    return { cap: reachedCap(spend, hours, deps.teampack.budget), spent: { ...spend, hours: Math.round(hours * 100) / 100 } };
   };
 
   const summary = (runs: readonly SessionRun[]) => ({
@@ -1601,7 +1601,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
 
   /** One session with one prompt, for a phase whose whole work is that session. */
   const single = async (job: Job, phase: Phase, prompt: (setup: SessionSetup) => string, done: JobEvent): Promise<Detail> => {
-    const roleName = deps.pack.phases[phase];
+    const roleName = deps.teampack.phases[phase];
     const setup = sessionSetup(job, [roleName]);
     const run = await runSession(setup, { label: phase, roleName, prompt: prompt(setup) }, signalOf(job));
     if (!run.result.isError) return completed(job, phase, setup, roleName, run, done);
@@ -1647,9 +1647,9 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     writeFileSync(join(path, CI_FAILURE_FILE), `failed: ${failed.map((check) => check.name).join(', ')}\n${ALSO_ON_BASE}${JSON.stringify(alsoOnBase)}\n\n${sections.join('\n\n')}\n`);
   };
 
-  /** The open findings that go back to the engineer: those at the pack's `fix_severity` or more severe. */
+  /** The open findings that go back to the engineer: those at the teampack's `fix_severity` or more severe. */
   const sentBack = (findings: readonly JobFinding[]): JobFinding[] =>
-    findings.filter((finding) => finding.status === 'open' && isFixable(finding, deps.pack.fixSeverity));
+    findings.filter((finding) => finding.status === 'open' && isFixable(finding, deps.teampack.fixSeverity));
 
   /**
    * A fix session has ended: read the engineer's answers to the findings it was sent, keep them,
@@ -1845,8 +1845,8 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     return { baseMerged: head };
   };
 
-  /** How the engineer runs the tests in its session, in the pack's words, as the repository chose (decided 2026-11-22). */
-  const testRunsOf = (job: Job): string => (repoConfig(job).commands.wholeSuiteInSession ? deps.pack.testRuns.wholeSuite : deps.pack.testRuns.scoped);
+  /** How the engineer runs the tests in its session, in the teampack's words, as the repository chose (decided 2026-11-22). */
+  const testRunsOf = (job: Job): string => (repoConfig(job).commands.wholeSuiteInSession ? deps.teampack.testRuns.wholeSuite : deps.teampack.testRuns.scoped);
 
   /** The prompt of a phase whose whole work is one session, and the event that says it is done. */
   const taskOf = async (job: Job, phase: SessionPhase): Promise<{ prompt: string; done: JobEvent }> => {
@@ -1860,12 +1860,12 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
           const rebase = await rebaseProgress(path);
           if (rebase.at !== 'conflicted') throw new Stuck(`no rebase on ${base} with a conflict is under way in ${path}, so there is nothing to settle`);
           const values = { job: job.name, branch, base_branch: base, conflicted_files: rebase.files.map((file) => `- \`${file}\``).join('\n'), spec: specBody(job), test_runs };
-          return { prompt: renderPrompt('resolve_rebase_conflict', deps.pack.prompts.resolve_rebase_conflict, values), done: { type: 'ConflictResolved' } };
+          return { prompt: renderPrompt('resolve_rebase_conflict', deps.teampack.prompts.resolve_rebase_conflict, values), done: { type: 'ConflictResolved' } };
         }
         const progress = await mergeProgress(path, baseRef(job));
         if (progress.at !== 'conflicted') throw new Stuck(`no merge of ${base} with a conflict is under way in ${path}, so there is nothing to resolve`);
         const values = { job: job.name, branch, base_branch: base, conflicted_files: progress.files.map((file) => `- \`${file}\``).join('\n'), spec: specBody(job), test_runs };
-        return { prompt: renderPrompt('resolve_conflict', deps.pack.prompts.resolve_conflict, values), done: { type: 'ConflictResolved' } };
+        return { prompt: renderPrompt('resolve_conflict', deps.teampack.prompts.resolve_conflict, values), done: { type: 'ConflictResolved' } };
       }
       case 'fix_ci': {
         const logFile = join(path, CI_FAILURE_FILE);
@@ -1887,11 +1887,11 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
           spec: specBody(job),
           test_runs,
         };
-        return { prompt: renderPrompt('fix_ci', deps.pack.prompts.fix_ci, values), done: { type: 'CiFixCompleted' } };
+        return { prompt: renderPrompt('fix_ci', deps.teampack.prompts.fix_ci, values), done: { type: 'CiFixCompleted' } };
       }
       case 'implement': {
         const values = { job: job.name, branch, spec: specBody(job), test_runs };
-        return { prompt: renderPrompt('implement', deps.pack.prompts.implement, values), done: { type: 'ImplementationCompleted' } };
+        return { prompt: renderPrompt('implement', deps.teampack.prompts.implement, values), done: { type: 'ImplementationCompleted' } };
       }
       case 'build_repair': {
         const logFile = join(path, BUILD_FAILURE_FILE);
@@ -1902,35 +1902,35 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
           throw new Stuck(`no build failure kept at ${logFile} to repair from`);
         }
         const values = { job: job.name, branch, failed, log_file: BUILD_FAILURE_FILE, test_runs };
-        return { prompt: renderPrompt('build_repair', deps.pack.prompts.build_repair, values), done: { type: 'BuildRepairCompleted' } };
+        return { prompt: renderPrompt('build_repair', deps.teampack.prompts.build_repair, values), done: { type: 'BuildRepairCompleted' } };
       }
       case 'fix_findings': {
         const findings = await deps.store.findings(job.id);
         const sent = sentBack(findings);
         if (sent.length === 0) throw new Stuck('the job has no open finding on record to send to the engineer');
         // Written from the store each time, so the engineer never works from a file of an earlier round.
-        writeFindingsFiles(path, deps.pack.reviewers, findings);
+        writeFindingsFiles(path, deps.teampack.reviewers, findings);
         const values = {
           job: job.name,
           branch,
           findings_dir: FINDINGS_DIR,
-          fix_severities: fixedSeverities(deps.pack.fixSeverity).join(', '),
+          fix_severities: fixedSeverities(deps.teampack.fixSeverity).join(', '),
           answer_ids: sent.map((finding) => `\`${finding.id}\``).join(', '),
           spec: specBody(job),
           test_runs,
         };
-        return { prompt: renderPrompt('fix_findings', deps.pack.prompts.fix_findings, values), done: { type: 'FixCompleted' } };
+        return { prompt: renderPrompt('fix_findings', deps.teampack.prompts.fix_findings, values), done: { type: 'FixCompleted' } };
       }
       case 'address_review': {
         const review = personReviewOf(job);
         const values = { job: job.name, branch, reviewers: namesOf(review), review_file: PERSON_REVIEW_FILE, spec: specBody(job), test_runs };
-        return { prompt: renderPrompt('address_review', deps.pack.prompts.address_review, values), done: { type: 'ReviewAddressed' } };
+        return { prompt: renderPrompt('address_review', deps.teampack.prompts.address_review, values), done: { type: 'ReviewAddressed' } };
       }
       case 'answer_question': {
         const review = personReviewOf(job);
         const ids = commentsOf(review).map((one) => `\`${one.id}\``).join(', ') || 'none, the reviews have no line comments';
         const values = { job: job.name, branch, reviewers: namesOf(review), review_file: PERSON_REVIEW_FILE, comment_ids: ids, spec: specBody(job) };
-        return { prompt: renderPrompt('answer_question', deps.pack.prompts.answer_question, values), done: { type: 'QuestionAnswered' } };
+        return { prompt: renderPrompt('answer_question', deps.teampack.prompts.answer_question, values), done: { type: 'QuestionAnswered' } };
       }
       case 'coverage_topup': {
         const gapsFile = join(path, COVERAGE_GAPS_FILE);
@@ -1949,7 +1949,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
           gaps_file: COVERAGE_GAPS_FILE,
           spec: specBody(job),
         };
-        return { prompt: renderPrompt('coverage_topup', deps.pack.prompts.coverage_topup, values), done: { type: 'CoverageTopUpCompleted' } };
+        return { prompt: renderPrompt('coverage_topup', deps.teampack.prompts.coverage_topup, values), done: { type: 'CoverageTopUpCompleted' } };
       }
       case 'fix_proof': {
         const logFile = join(path, PROOF_FAILURE_FILE);
@@ -1970,7 +1970,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
           spec: specBody(job),
           test_runs,
         };
-        return { prompt: renderPrompt('fix_proof', deps.pack.prompts.fix_proof, values), done: { type: 'ProofFixCompleted' } };
+        return { prompt: renderPrompt('fix_proof', deps.teampack.prompts.fix_proof, values), done: { type: 'ProofFixCompleted' } };
       }
     }
   };
@@ -2003,15 +2003,15 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
   };
 
   /**
-   * Copy the pack's reference sample for the repository's stack into the worktree, fresh each time,
-   * for the generation passes to read (decided 2026-11-09). A pack with no sample for the stack
+   * Copy the teampack's reference sample for the repository's stack into the worktree, fresh each time,
+   * for the generation passes to read (decided 2026-11-09). A teampack with no sample for the stack
    * parks the job: there is nothing to build to, and no other source is tried.
    */
   const leaveSample = (job: Job): void => {
     const { stack } = stackContext(job);
-    const sample = join(deps.pack.dir, 'samples', stack.id);
+    const sample = join(deps.teampack.dir, 'samples', stack.id);
     if (!existsSync(sample)) {
-      throw new Stuck(`the pack has no reference sample for the ${stack.id} stack: there is no folder ${sample}. A greenfield job builds to that sample.`);
+      throw new Stuck(`the teampack has no reference sample for the ${stack.id} stack: there is no folder ${sample}. A greenfield job builds to that sample.`);
     }
     const into = join(worktreeOf(job).path, SAMPLE_DIR);
     rmSync(into, { recursive: true, force: true });
@@ -2022,7 +2022,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     switch (spec.phase) {
       case 'generate': {
         leaveSample(job);
-        const setup = sessionSetup(job, [deps.pack.phases.generate, deps.pack.phases.tests]);
+        const setup = sessionSetup(job, [deps.teampack.phases.generate, deps.teampack.phases.tests]);
         const outcome = await runGenerate(
           { ...setup, job: job.name, spec: specBody(job), branch: worktreeOf(job).branch, onPass: async (pass) => void (await report(job, { type: 'GenerationPassCompleted', pass })) },
           signalOf(job),
@@ -2033,7 +2033,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
         return summary(outcome.passes);
       }
       case 'implement': {
-        const setup = sessionSetup(job, [deps.pack.phases.implement]);
+        const setup = sessionSetup(job, [deps.teampack.phases.implement]);
         const outcome = await runImplement({ ...setup, job: job.name, spec: specBody(job), branch: worktreeOf(job).branch, testRuns: testRunsOf(job) }, signalOf(job));
         if (outcome.completed) await report(job, { type: 'ImplementationCompleted' });
         else if (outcome.fault !== undefined) await report(job, { type: 'Fault', reason: outcome.fault });
@@ -2118,10 +2118,10 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     // An implement step with no plan yet has nothing to carry on from. It plans again.
     if (!cut || (phase === 'implement' && !planned)) return { recovery: 'restart', ...(await session(job, { kind: 'session', phase })) };
 
-    const roleName = deps.pack.phases[phase];
+    const roleName = deps.teampack.phases[phase];
     const setup = sessionSetup(job, [roleName]);
     const { prompt: task, done } = await taskOf(job, phase);
-    const recover = (text: string) => renderPrompt('recover', deps.pack.prompts.recover, { job: job.name, branch, regrounding: text, task });
+    const recover = (text: string) => renderPrompt('recover', deps.teampack.prompts.recover, { job: job.name, branch, regrounding: text, task });
 
     let run: SessionRun;
     let recovery: 'resume' | 'reground';
@@ -2148,7 +2148,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
    */
   const review: Handler<'review'> = async (job) => {
     await refuseProtected(job);
-    const setup = sessionSetup(job, deps.pack.reviewers);
+    const setup = sessionSetup(job, deps.teampack.reviewers);
     const { path, branch } = worktreeOf(job);
     const base = repoConfig(job).baseBranch;
     const earlier = (await deps.store.findings(job.id)).filter((finding) => finding.status === 'open');
@@ -2188,10 +2188,10 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const stillOpen = said.flatMap((entry) => (entry.status === 'still_open' ? [{ id: entry.id, reply: entry.detail }] : []));
     const raised = verdicts.flatMap(([role, verdict]) => verdict.findings.map((finding, index) => ({ ...finding, id: findingId(role, round, index + 1), role, round })));
     const open = [...earlier.filter((finding) => !resolved.includes(finding.id)), ...raised];
-    const fixable = open.filter((finding) => isFixable(finding, deps.pack.fixSeverity)).length;
+    const fixable = open.filter((finding) => isFixable(finding, deps.teampack.fixSeverity)).length;
 
     await deps.store.reviewRoundCompleted(job.id, { head, resolved, stillOpen, raised, fixable });
-    writeFindingsFiles(path, deps.pack.reviewers, await deps.store.findings(job.id));
+    writeFindingsFiles(path, deps.teampack.reviewers, await deps.store.findings(job.id));
     const byRole = <T>(pick: (role: string) => T[]): Record<string, T[]> => Object.fromEntries(verdicts.map(([role]) => [role, pick(role)]));
     return {
       ...summary(outcome.sessions),
@@ -2223,7 +2223,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     } catch (error) {
       if (!(error instanceof EngineerAccountError)) throw error;
       const last = (await deps.store.sessions(job.id)).at(-1);
-      const engineer = last !== undefined && deps.pack.roles[last.role] !== undefined && !deps.pack.reviewers.includes(last.role) ? last : undefined;
+      const engineer = last !== undefined && deps.teampack.roles[last.role] !== undefined && !deps.teampack.reviewers.includes(last.role) ? last : undefined;
       const setup = engineer === undefined ? undefined : sessionSetup(job, [engineer.role]);
       if (engineer === undefined || setup === undefined || engineer.sessionId === '' || !setup.harnessFor(engineer.role).capabilities().resume) {
         await report(job, { type: 'Fault', reason: `the engineer's account for the pull request cannot be read, and no session that changed code can be asked to fix it: ${error.message}` });
@@ -2271,7 +2271,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
   /**
    * The coverage gate's measurement (decided 2026-11-06). The repository's coverage command runs the
    * tests with coverage, and the pipeline reads the report it writes: the share of the lines the job
-   * changed against its base that a test ran. Short of the pack's target, the lines no test ran are
+   * changed against its base that a test ran. Short of the teampack's target, the lines no test ran are
    * left for the test-engineer. A repository that cannot measure has nothing to measure with, and
    * the gate passes. The command runs on the commit whose tests just passed in the build gate, so
    * when it fails, or writes no report the pipeline can read, a person looks: the job parks.
@@ -2279,7 +2279,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
   const measureCoverage: Handler<'coverage'> = async (job) => {
     const { stack, ctx } = stackContext(job);
     const config = ctx.repoConfig;
-    const target = deps.pack.coverageTarget;
+    const target = deps.teampack.coverageTarget;
     if (!config.coverage) {
       await report(job, { type: 'CoverageMet' });
       return { measured: false, why: `${REPO_CONFIG_FILE} says coverage is not measured in this repository` };
@@ -2449,14 +2449,14 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const { cap, spent } = await budget(job);
     if (cap !== null) {
       await report(job, { type: 'BudgetExceeded', cap });
-      return { skipped: `cap reached: ${cap}`, spent, budget: deps.pack.budget };
+      return { skipped: `cap reached: ${cap}`, spent, budget: deps.teampack.budget };
     }
     writeFileSync(join(ctx.worktree, MIGRATION_LOG_FILE), stack.trimLog(outcome.result?.log ?? ''));
     const situation = added
       ? `The repository's migration command ran and wrote files that nobody has read yet, and left them uncommitted: ${left.slice(0, 10).map((line) => line.slice(3)).join(', ')}${left.length > 10 ? ` and ${left.length - 10} more` : ''}. Check them and commit them.`
       : `The repository's migration command failed${outcome.result?.ended === 'exited' ? '' : ` (${outcome.result?.ended ?? 'it did not run'})`}, so no migration was added. Find out why and add the migration.`;
     const values = { job: job.name, branch: worktreeOf(job).branch, situation, log_file: MIGRATION_LOG_FILE, spec: specBody(job) };
-    const detail = await single(job, 'migrate', () => renderPrompt('migrate', deps.pack.prompts.migrate, values), { type: 'MigrationCompleted' });
+    const detail = await single(job, 'migrate', () => renderPrompt('migrate', deps.teampack.prompts.migrate, values), { type: 'MigrationCompleted' });
     return { applicable: true, added, session: true, ...detail };
   };
 
@@ -2477,7 +2477,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
       const { cap, spent } = await budget(job);
       if (cap !== null) {
         await report(job, { type: 'BudgetExceeded', cap });
-        return { skipped: `cap reached: ${cap}`, spent, budget: deps.pack.budget };
+        return { skipped: `cap reached: ${cap}`, spent, budget: deps.teampack.budget };
       }
     }
 

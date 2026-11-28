@@ -1,12 +1,12 @@
 /**
- * The task prompts a pack must carry, each at `prompts/phases/<name>.md`, and the values the
+ * The task prompts a teampack must carry, each at `prompts/phases/<name>.md`, and the values the
  * runtime fills into each. A prompt the runtime does not run yet is not listed yet; the list grows
  * as phases are wired.
  */
 export const PHASE_PROMPTS = {
   // `job` is the job's name, which the runtime makes (decided 2026-10-17).
   plan: ['job', 'branch', 'spec'],
-  // `test_runs` is how the engineer runs the tests in its session, in the pack's words, as the
+  // `test_runs` is how the engineer runs the tests in its session, in the teampack's words, as the
   // repository's `whole_suite_in_session` chose (decided 2026-11-22). Every prompt of the engineer's
   // that changes code is given it.
   implement: ['job', 'branch', 'spec', 'test_runs'],
@@ -28,13 +28,13 @@ export const PHASE_PROMPTS = {
   address_review: ['job', 'branch', 'reviewers', 'review_file', 'spec', 'test_runs'],
   answer_question: ['job', 'branch', 'reviewers', 'review_file', 'comment_ids', 'spec'],
   // The coverage gate fell short: `gaps_file` lists the changed lines no test ran, `coverage` is what
-  // was measured and `target` the pack's aim, both in percent (decided 2026-11-06).
+  // was measured and `target` the teampack's aim, both in percent (decided 2026-11-06).
   coverage_topup: ['job', 'branch', 'base_branch', 'coverage', 'target', 'gaps_file', 'spec'],
   // The proof found the round's tests passing with its code undone (decided 2026-11-23):
   // `test_files` are the tests the round changed, `code_files` the code that was undone, and
   // `log_file` what the tests printed then.
   fix_proof: ['job', 'branch', 'test_files', 'code_files', 'log_file', 'spec', 'test_runs'],
-  // Greenfield's passes (decided 2026-11-09): `sample_dir` is the pack's reference sample as copied
+  // Greenfield's passes (decided 2026-11-09): `sample_dir` is the teampack's reference sample as copied
   // into the worktree, `manifest_file` the slice manifest the foundation writes and the rest read.
   foundation: ['job', 'branch', 'spec', 'sample_dir', 'manifest_file'],
   // `folders` are the only folders the slice's pass may change; `depends_on` names the earlier

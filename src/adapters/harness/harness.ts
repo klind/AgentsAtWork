@@ -92,7 +92,7 @@ export interface HarnessCapabilities {
 }
 
 export interface SessionRequest {
-  /** What the pack and the agent file say about the role that runs this session. */
+  /** What the teampack and the agent file say about the role that runs this session. */
   role: { model: string; maxTurns: number; readOnly: boolean };
   /** The job's worktree. */
   cwd: string;

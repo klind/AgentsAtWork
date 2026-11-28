@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { renderPrompt } from '../pack/prompts.js';
+import { renderPrompt } from '../teampack/prompts.js';
 import { checkRequirements, PLAN_FILE } from './requirements.js';
 import { runSession, type SessionRun, type SessionSetup } from './session.js';
 
@@ -10,7 +10,7 @@ export interface ImplementRequest extends SessionSetup {
   /** The spec's text, as the person wrote it. */
   spec: string;
   branch: string;
-  /** How the engineer runs the tests, in the pack's words, as the repository chose (decided 2026-11-22). */
+  /** How the engineer runs the tests, in the teampack's words, as the repository chose (decided 2026-11-22). */
   testRuns: string;
 }
 
@@ -33,14 +33,14 @@ export interface ImplementOutcome {
  * job was here before, and only the implement pass runs, in a fresh session.
  */
 export async function runImplement(request: ImplementRequest, signal?: AbortSignal): Promise<ImplementOutcome> {
-  const roleName = request.pack.phases.implement;
+  const roleName = request.teampack.phases.implement;
   const values = { job: request.job, branch: request.branch, spec: request.spec, test_runs: request.testRuns };
   const passes: SessionRun[] = [];
 
   const run = async (pass: 'plan' | 'implement', resumeSessionId?: string): Promise<SessionRun> => {
     const ran = await runSession(
       request,
-      { label: pass, roleName, prompt: renderPrompt(pass, request.pack.prompts[pass], values), ...(resumeSessionId === undefined ? {} : { resumeSessionId }) },
+      { label: pass, roleName, prompt: renderPrompt(pass, request.teampack.prompts[pass], values), ...(resumeSessionId === undefined ? {} : { resumeSessionId }) },
       signal,
     );
     passes.push(ran);

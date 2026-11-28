@@ -3,7 +3,7 @@
  * when it does not, what to do about it. The component that knows the answer writes the line.
  */
 export interface CheckLine {
-  /** The area of the doctor table: `Harness`, `Code host`, `Pack`, and so on. */
+  /** The area of the doctor table: `Harness`, `Code host`, `Teampack`, and so on. */
   area: string;
   passed: boolean;
   /** What was found, in one line. Never a secret. */

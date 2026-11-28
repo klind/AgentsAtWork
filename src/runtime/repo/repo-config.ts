@@ -29,7 +29,7 @@ export interface RepoConfig {
   /**
    * How the coverage gate measures (decided 2026-11-06): a command that runs the tests with coverage
    * and writes a report at `report`, in the format named. Absent when the repository says it cannot
-   * measure, and then the gate does not run, whatever the pack says.
+   * measure, and then the gate does not run, whatever the teampack says.
    */
   coverage?: { command: string; report: string; format: CoverageFormat };
   protectedPaths: string[];

@@ -11,7 +11,7 @@ import { dryRunExecutor } from '../../src/runtime/effects/worker.js';
 import { silentLogger } from '../../src/runtime/log.js';
 import { StartupError, startRuntime, type Runtime } from '../../src/runtime/runtime.js';
 
-const EXAMPLE_PACK = fileURLToPath(new URL('../../packs/example', import.meta.url));
+const EXAMPLE_TEAMPACK = fileURLToPath(new URL('../../teampacks/example', import.meta.url));
 
 const SPEC = { repo: 'acme/api', flow: 'brownfield', autoMerge: true, approvalRequired: false };
 
@@ -30,7 +30,7 @@ describe('the runtime process', () => {
     database: { kind: 'sqlite', file: join(root, 'db.sqlite') },
     dryRun: true,
     maxConcurrentJobs: 2,
-    pack: EXAMPLE_PACK,
+    teampack: EXAMPLE_TEAMPACK,
     repos: ['acme/api'],
     commandEnv: ['PATH'],
     sessionEnv: ['PATH'],
@@ -230,7 +230,7 @@ describe('the runtime process', () => {
       attachments: async () => [],
       download: async () => ({ refused: 'gone' }),
     };
-    // Dana opened it, and has a Claude Code token, the tool every role of the example pack uses.
+    // Dana opened it, and has a Claude Code token, the tool every role of the example teampack uses.
     await mkdir(join(root, 'people', 'dana@acme.example', 'claude-code'), { recursive: true });
     await writeFile(join(root, 'people', 'dana@acme.example', 'claude-code', 'token'), 'a-token\n', { mode: 0o600 });
     runtime = await startRuntime(config(), { logger: silentLogger, tickMs: 5, effects: dryRunExecutor, forge: {} as ForgeAdapter, tracker });
@@ -330,10 +330,10 @@ describe('the runtime process', () => {
     await expect(start({ sessionEnv: ['AGENTSATWORK_TEST_NOT_SET'] })).rejects.toThrow('session_env lists AGENTSATWORK_TEST_NOT_SET');
   });
 
-  it('takes its caps from the pack, and refuses to start without one', async () => {
-    expect((await start()).pack.policy.caps.ci_fixes).toBe(4);
+  it('takes its caps from the teampack, and refuses to start without one', async () => {
+    expect((await start()).teampack.policy.caps.ci_fixes).toBe(4);
     await runtime!.stop();
-    await expect(start({ pack: join(root, 'no-pack') })).rejects.toThrow(`no pack at ${join(root, 'no-pack', 'pack.yaml')}`);
+    await expect(start({ teampack: join(root, 'no-teampack') })).rejects.toThrow(`no teampack at ${join(root, 'no-teampack', 'teampack.yaml')}`);
   });
 
   it('refuses to start when the dashboard address is taken', async () => {

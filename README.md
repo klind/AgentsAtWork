@@ -21,11 +21,11 @@ repositories are supported, and the build and test commands are the repository's
    `agentsatwork submit`. Every job comes from an issue.
 2. The runtime fetches the repository and prepares a worktree for the job alone.
 3. An engineer session plans and implements the change (brownfield), or a foundation pass and one
-   pass per slice build it after the pack's reference sample (greenfield).
+   pass per slice build it after the teampack's reference sample (greenfield).
 4. The repository's build and tests run. A failure goes back to the engineer, within a cap.
 5. Missing database migrations are added, and test coverage of the changed lines is measured, when
    the repository says how.
-6. One or more reviewer sessions review the branch. Findings at or above the pack's severity go back
+6. One or more reviewer sessions review the branch. Findings at or above the teampack's severity go back
    to the engineer, within a cap.
 7. The tests are proved: in a throwaway copy the change's code is undone and its new tests run, and
    they must fail. Tests that still pass go back to the engineer, within a cap. This runs again
@@ -79,9 +79,9 @@ from nothing to a first dry-run job and a first real merge. By hand:
 
 3. Add a `.agentsatwork.yml` to the default branch of each target repository. See
    [docs/operations.md](docs/operations.md#the-repository-config) for its keys.
-4. Copy `packs/example` to a folder of your own, point `pack:` at it, and set the harness and model
-   of each role. See [docs/pack-authoring.md](docs/pack-authoring.md).
-5. Add each person whose issues become jobs, with their own login to each agent tool the pack
+4. Copy `teampacks/example` to a folder of your own, point `teampack:` at it, and set the harness and model
+   of each role. See [docs/teampack-authoring.md](docs/teampack-authoring.md).
+5. Add each person whose issues become jobs, with their own login to each agent tool the teampack
    uses. For Claude Code they run `claude setup-token` on their own machine and send you the token:
 
    ```sh
@@ -145,7 +145,7 @@ still spends money on agent sessions. Set `dry_run: false` when you trust the se
 | `interview` | Interview for a TRD, validate it against the PRD, and offer to submit it |
 | `validate` | Check a TRD covers its PRD |
 | `plan` | Plan a change to existing code, and offer to submit the plan |
-| `onboard` | Set up a pack, the configs, and a first job |
+| `onboard` | Set up a teampack, the configs, and a first job |
 | `shims <folder>` | Write shims that start the conversations from inside your tool |
 
 The conversations need `--harness claude-code`, `codex`, or `opencode`. Every other option is listed
@@ -180,7 +180,7 @@ code, paths, identities, or costs. Until then the setting has no effect.
 - [docs/operations.md](docs/operations.md): running the runtime. Config, secrets, the repository
   config, the runtime folder, the dashboard, recovery, Postgres and several runtimes, containers,
   notifications, issue intake.
-- [docs/pack-authoring.md](docs/pack-authoring.md): writing a company pack. Roles, agents, prompts,
+- [docs/teampack-authoring.md](docs/teampack-authoring.md): writing a teampack. Roles, agents, prompts,
   standards, skills, samples, caps, and budget.
 - [docs/adapters.md](docs/adapters.md): adding a harness, a stack, or a code host, and the
   conformance suites every adapter passes.

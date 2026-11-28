@@ -1,4 +1,4 @@
-import { renderPrompt } from '../pack/prompts.js';
+import { renderPrompt } from '../teampack/prompts.js';
 import { earlierFindingsText, type JobFinding } from './findings.js';
 import type { PlanRequirement } from './requirements.js';
 import { runSession, type SessionRun, type SessionSetup } from './session.js';
@@ -28,7 +28,7 @@ export interface ReviewOutcome {
 }
 
 /**
- * One review round: every reviewer role of the pack reviews the job's changes, at the same time.
+ * One review round: every reviewer role of the teampack reviews the job's changes, at the same time.
  * A reviewer is read-only, so it ends its session with a JSON verdict (decided 2026-10-03), which
  * the caller keeps. Each reviewer is told of the findings it has open from earlier rounds and what
  * the engineer answered (decided 2026-10-12), and its verdict speaks to each of them. A verdict
@@ -41,12 +41,12 @@ export async function runReview(request: ReviewRequest, signal?: AbortSignal): P
     const earlier = request.earlier.filter((finding) => finding.role === roleName);
     const earlierIds = earlier.map((finding) => finding.id);
     const requirementIds = request.requirements.map((requirement) => requirement.id);
-    const prompt = renderPrompt('review', request.pack.prompts.review, {
+    const prompt = renderPrompt('review', request.teampack.prompts.review, {
       job: request.job,
       branch: request.branch,
       base_branch: request.baseBranch,
       changes: request.changes,
-      earlier_findings: earlierFindingsText(earlier, request.pack.fixSeverity),
+      earlier_findings: earlierFindingsText(earlier, request.teampack.fixSeverity),
       requirements: requirementsText(request.requirements),
       spec: request.spec,
     });
@@ -73,7 +73,7 @@ export async function runReview(request: ReviewRequest, signal?: AbortSignal): P
     }
   };
 
-  const reviews = await Promise.all(request.pack.reviewers.map(review));
+  const reviews = await Promise.all(request.teampack.reviewers.map(review));
   const failed = reviews.find((r) => r.failure);
   if (failed) return { sessions, failure: failed.failure! };
   return { sessions, verdicts: Object.fromEntries(reviews.map(({ roleName, verdict }) => [roleName, verdict!])) };

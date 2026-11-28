@@ -3,9 +3,9 @@ import type { Counters } from '../machine/policy.js';
 
 /** What the list of a person's actions names for one parked job. */
 export interface ActionValues {
-  /** The pack's caps on each loop, which a resume counts from zero again. */
+  /** The teampack's caps on each loop, which a resume counts from zero again. */
   caps: Counters;
-  /** The pack's budget of one job, which a resume gives afresh. */
+  /** The teampack's budget of one job, which a resume gives afresh. */
   budget: Record<BudgetCap, number>;
   /** The job's page on the dashboard, when the runtime knows its address. */
   jobPage: string | null;

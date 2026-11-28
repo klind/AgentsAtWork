@@ -1,7 +1,7 @@
 export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low'] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
-/** One thing a reviewer found. The pack's `fix_severity` says which severities are sent back to be fixed. */
+/** One thing a reviewer found. The teampack's `fix_severity` says which severities are sent back to be fixed. */
 export interface Finding {
   /** Path in the repository. */
   file: string;

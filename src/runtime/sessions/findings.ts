@@ -9,7 +9,7 @@ export interface JobFinding extends Finding {
   role: string;
   round: number;
   status: 'open' | 'resolved';
-  /** The engineer's latest answer. Null for a finding it has not answered, such as one below the pack's `fix_severity`. */
+  /** The engineer's latest answer. Null for a finding it has not answered, such as one below the teampack's `fix_severity`. */
   answer: 'fixed' | 'declined' | null;
   /** Why the engineer declined it, the last time it did. */
   answerReason: string | null;

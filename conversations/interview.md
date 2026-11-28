@@ -19,7 +19,7 @@ the work goes into. Read the PRD in full before you say anything.
   cannot say, write `TBD` in the TRD and list it under open questions. Never fill a gap with a
   plausible guess.
 - The TRD holds what this service needs. How the team writes code in general is in the company
-  pack's standards and reference sample, which the engineer reads; do not repeat it here.
+  teampack's standards and reference sample, which the engineer reads; do not repeat it here.
 - Do not write the file until the end. Write it once, completely.
 
 ## Step 1: the feature checklist

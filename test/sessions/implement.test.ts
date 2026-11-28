@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { HarnessAdapter, SessionRequest, SessionResult } from '../../src/adapters/harness/harness.js';
 import { hostExecutor } from '../../src/runtime/executor/host.js';
-import { loadPack } from '../../src/runtime/pack/pack.js';
+import { loadTeampack } from '../../src/runtime/teampack/teampack.js';
 import { runImplement, type ImplementRequest } from '../../src/runtime/sessions/implement.js';
 
-const PACK = loadPack(fileURLToPath(new URL('../../packs/example', import.meta.url)));
+const TEAMPACK = loadTeampack(fileURLToPath(new URL('../../teampacks/example', import.meta.url)));
 const OK: SessionResult = { sessionId: 'sess-1', isError: false, turns: 3, resultText: 'done' };
 
 let worktree: string;
@@ -47,7 +47,7 @@ function request(agent: HarnessAdapter, changes: Partial<ImplementRequest> = {})
     worktree,
     branch: 'agentsatwork/1a2b3c4d-add-a-health-endpoint',
     testRuns: 'Run only the tests for what you changed.',
-    pack: PACK,
+    teampack: TEAMPACK,
     harnessFor: () => agent,
     executor: hostExecutor,
     envFor: () => ({ PATH: '/usr/bin:/bin' }),
@@ -80,7 +80,7 @@ describe('implementing a spec', () => {
     expect(implement!.sessionId).toBeUndefined();
   });
 
-  it("runs as the role the pack maps to implement, with that role's prompt, model, and limits", async () => {
+  it("runs as the role the teampack maps to implement, with that role's prompt, model, and limits", async () => {
     const agent = harness([OK, OK], writesPlan);
     await runImplement(request(agent));
     const session = agent.requests[0]!;

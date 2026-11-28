@@ -54,7 +54,7 @@ describe('reading a reviewer verdict', () => {
     );
   });
 
-  it('sends back the severity the pack names and everything more severe', () => {
+  it('sends back the severity the teampack names and everything more severe', () => {
     const sent = (least: 'Critical' | 'High' | 'Medium' | 'Low') =>
       ['Critical', 'High', 'Medium', 'Low'].map((severity) => isFixable(found(answer([{ ...FINDING, severity }]))[0]!, least));
     expect(sent('Low')).toEqual([true, true, true, true]);

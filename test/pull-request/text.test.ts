@@ -218,7 +218,7 @@ describe('the text of a pull request', () => {
       'Declined by the engineer, for a reason the reviewer accepted:\n\n' +
         '- **Medium** `src/tasks.ts:12`: No changelog number (reviewer-1-3). The engineer: The number does not exist yet.\n',
     );
-    // Below the pack's fix_severity, so it was never sent back: it is not claimed as fixed.
+    // Below the teampack's fix_severity, so it was never sent back: it is not claimed as fixed.
     expect(body).toContain('Found by the review and left as they are:\n\n- **Low** `src/tasks.ts:12`: Unclear name (reviewer-1-2)');
   });
 

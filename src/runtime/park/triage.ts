@@ -1,4 +1,4 @@
-import { renderPrompt } from '../pack/prompts.js';
+import { renderPrompt } from '../teampack/prompts.js';
 import { runSession, type SessionRun, type SessionSetup } from '../sessions/session.js';
 
 /**
@@ -167,7 +167,7 @@ export async function runTriage(request: TriageRequest, signal?: AbortSignal): P
     return `the triage session failed (${run.result.errorKind ?? 'other'})${said === '' ? '' : `: ${said.slice(0, 300)}`}`;
   };
   try {
-    const prompt = renderPrompt('triage', request.pack.prompts.triage, request.values);
+    const prompt = renderPrompt('triage', request.teampack.prompts.triage, request.values);
     let run = await runSession(request, { label: 'triage', roleName: request.roleName, prompt, web: true }, signal);
     sessions.push(run);
     if (run.result.isError) return { sessions, failure: failed(run) };

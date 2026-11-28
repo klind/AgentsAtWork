@@ -7,4 +7,4 @@
 - A flaky test is a failing test. Fix it or delete it; never retry it into passing.
 
 <!-- Fill in: your test framework, where tests live, what is mocked and what never is, and the
-     coverage your team expects beyond the pack's coverage_target. -->
+     coverage your team expects beyond the teampack's coverage_target. -->

@@ -14,7 +14,7 @@ import { NotifyError } from '../../src/runtime/notify/notify.js';
 import { recordInstalled } from '../../src/runtime/people/people.js';
 import { openSqlite } from '../../src/runtime/store/database.js';
 
-const EXAMPLE_PACK = fileURLToPath(new URL('../../packs/example', import.meta.url));
+const EXAMPLE_TEAMPACK = fileURLToPath(new URL('../../teampacks/example', import.meta.url));
 
 const REPO_CONFIG = `stack: node
 base_branch: main
@@ -118,7 +118,7 @@ const config = (changes: Partial<Config> = {}): Config => ({
   database: { kind: 'sqlite', file: join(root, 'state', 'db.sqlite') },
   dryRun: true,
   maxConcurrentJobs: 2,
-  pack: EXAMPLE_PACK,
+  teampack: EXAMPLE_TEAMPACK,
   repos: ['acme/api'],
   commandEnv: ['PATH'],
   sessionEnv: ['PATH', 'HOME'],
@@ -166,10 +166,10 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe('doctor on the reference samples', () => {
-  /** A pack folder copied from the example, with its samples replaced. */
-  const packWith = (samples: Record<string, string[]>): string => {
-    const dir = join(root, 'pack');
-    cpSync(EXAMPLE_PACK, dir, { recursive: true });
+  /** A teampack folder copied from the example, with its samples replaced. */
+  const teampackWith = (samples: Record<string, string[]>): string => {
+    const dir = join(root, 'teampack');
+    cpSync(EXAMPLE_TEAMPACK, dir, { recursive: true });
     rmSync(join(dir, 'samples'), { recursive: true, force: true });
     for (const [name, files] of Object.entries(samples)) {
       mkdirSync(join(dir, 'samples', name), { recursive: true });
@@ -177,17 +177,17 @@ describe('doctor on the reference samples', () => {
     }
     return dir;
   };
-  const sampleLines = async (pack: string) => (await runDoctor(config({ pack }), deps())).filter((line) => line.found.startsWith('sample') || line.found.startsWith('no reference samples'));
+  const sampleLines = async (teampack: string) => (await runDoctor(config({ teampack }), deps())).filter((line) => line.found.startsWith('sample') || line.found.startsWith('no reference samples'));
 
   it('fails a sample of a stack this runtime lacks, and one that does not look like its stack', async () => {
-    expect(await sampleLines(packWith({ cobol: ['main.cbl'], node: ['README.md'] }))).toMatchObject([
+    expect(await sampleLines(teampackWith({ cobol: ['main.cbl'], node: ['README.md'] }))).toMatchObject([
       { passed: false, found: 'sample cobol: this runtime has no stack adapter named cobol' },
       { passed: false, found: expect.stringMatching(/^sample node: .* does not look like a node project$/) },
     ]);
   });
 
-  it('says a pack without samples parks greenfield jobs, without failing', async () => {
-    expect(await sampleLines(packWith({}))).toMatchObject([{ passed: true, found: expect.stringContaining('greenfield jobs park until the pack has one for their stack') }]);
+  it('says a teampack without samples parks greenfield jobs, without failing', async () => {
+    expect(await sampleLines(teampackWith({}))).toMatchObject([{ passed: true, found: expect.stringContaining('greenfield jobs park until the teampack has one for their stack') }]);
   });
 });
 
@@ -270,7 +270,7 @@ describe('doctor', () => {
     expect(existsSync(join(root, 'state'))).toBe(false);
   });
 
-  it("checks each person's login to each tool the pack uses, and says when the list is empty", async () => {
+  it("checks each person's login to each tool the teampack uses, and says when the list is empty", async () => {
     harnessLines = [pass('Harness', 'claude-code: claude 2.1.289'), fail('Harness', 'claude-code: not logged in', 'Run agentsatwork people add <their email>.')];
     const people = [
       { email: 'Dana@acme.example', github: 'dana-acme' },
@@ -339,19 +339,19 @@ describe('doctor', () => {
     writeFileSync(join(root, 'state', 'STOP'), '');
     harnessLines = [fail('Harness', 'claude-code: not logged in', 'Run "claude auth login".')];
     const lines = await runDoctor(
-      config({ pack: join(root, 'no-pack'), commandEnv: ['PATH', 'NPM_TOKEN'], database: { kind: 'postgres', url: 'postgres://db/aaw' } }),
+      config({ teampack: join(root, 'no-teampack'), commandEnv: ['PATH', 'NPM_TOKEN'], database: { kind: 'postgres', url: 'postgres://db/aaw' } }),
       deps({ environment: { PATH: '/nonexistent', HOME: '/home/op' }, postgresMigrations: async () => Promise.reject(new Error('connect ECONNREFUSED')) }),
     );
 
     expect(failures(lines).map((line) => line.found)).toEqual([
       `the STOP file is present: ${join(root, 'state', 'STOP')}`,
       'database postgres db/aaw does not answer: connect ECONNREFUSED',
-      expect.stringContaining(`no pack at ${join(root, 'no-pack', 'pack.yaml')}`),
+      expect.stringContaining(`no teampack at ${join(root, 'no-teampack', 'teampack.yaml')}`),
       expect.stringContaining('command_env lists NPM_TOKEN, not set in the environment'),
       "gh is not on the runtime's own PATH",
     ]);
     expect(failures(lines).every((line) => line.remedy !== undefined && line.remedy !== '')).toBe(true);
-    // Without a pack nobody knows which agent tools to ask, and without command_env, where git would be found.
+    // Without a teampack nobody knows which agent tools to ask, and without command_env, where git would be found.
     expect(lines.some((line) => line.area === 'Harness')).toBe(false);
   });
 
@@ -480,7 +480,7 @@ describe('doctor', () => {
   });
 
   it('prints one line per check, with the remedy under each failure', () => {
-    const text = render([pass('Pack', 'example version 1'), fail('Code host', 'acme/api: no label llm-auto-merge', 'Create it.')]);
-    expect(text).toBe('ok    Pack       example version 1\nFAIL  Code host  acme/api: no label llm-auto-merge\n                 fix: Create it.\n');
+    const text = render([pass('Teampack', 'example version 1'), fail('Code host', 'acme/api: no label llm-auto-merge', 'Create it.')]);
+    expect(text).toBe('ok    Teampack   example version 1\nFAIL  Code host  acme/api: no label llm-auto-merge\n                 fix: Create it.\n');
   });
 });

@@ -1,17 +1,17 @@
-# Writing a company pack
+# Writing a teampack
 
-A pack is the part of AgentsAtWork that is yours: which agents run, on which tool and model, what
+A teampack is the part of AgentsAtWork that is yours: which agents run, on which tool and model, what
 they are told, the standards they follow, and every limit. The runtime, the state machine, and the
-safety rules are not in the pack and are not yours to change; needing to change one is a bug to
+safety rules are not in the teampack and are not yours to change; needing to change one is a bug to
 report.
 
-Start from `packs/example`: copy the folder, point `pack:` in `agentsatwork.yaml` at the copy, and
-change it. `agentsatwork doctor` loads the pack and names every problem, and `agentsatwork onboard`
+Start from `teampacks/example`: copy the folder, point `teampack:` in `agentsatwork.yaml` at the copy, and
+change it. `agentsatwork doctor` loads the teampack and names every problem, and `agentsatwork onboard`
 walks you through it in your own agent tool.
 
 ```
-my-pack/
-  pack.yaml                  roles, phases, caps, budget, gates
+my-teampack/
+  teampack.yaml                  roles, phases, caps, budget, gates
   agents/<role>.md           one agent definition per role
   prompts/phases/<name>.md   one task prompt per phase the runtime runs
   prompts/test_runs/*.md     how the engineer runs the tests: scoped.md and whole_suite.md
@@ -20,11 +20,11 @@ my-pack/
   samples/<stack>/           the reference sample greenfield jobs follow (optional)
 ```
 
-Every key in `pack.yaml` and in each front matter must be written. A key that is missing,
+Every key in `teampack.yaml` and in each front matter must be written. A key that is missing,
 misspelled, or of the wrong type refuses to load, and every problem is reported at once, with the
 file and the key.
 
-## pack.yaml
+## teampack.yaml
 
 ```yaml
 name: acme
@@ -93,7 +93,7 @@ role's prompt, given to the agent as its system prompt in every session the role
 
 ```markdown
 ---
-name: engineer                 # must be the role's name in pack.yaml
+name: engineer                 # must be the role's name in teampack.yaml
 description: Implements a spec, and fixes what the build, the reviewers, CI, and people report.
 read_only: false               # true: the agent may not change files or commit
 ---
@@ -174,7 +174,7 @@ Every session that changes code must leave `.agent/pull-request.md` with a `## S
 done and why) and a `## Test plan` (how it is known to work; for a bug fix, the regression test
 failing before the fix and passing after). The runtime puts both in the pull request's description
 as the engineer's account. The build gate checks the file first, asks the session that ran last once
-more when a section is missing or empty, and parks the job when it still is. The example pack's
+more when a section is missing or empty, and parks the job when it still is. The example teampack's
 `implement` and `finalize` prompts write the file, and the fix prompts keep it current; keep that in
 your own prompts.
 
@@ -182,7 +182,7 @@ Some prompts end by asking for one JSON object as the agent's final message, and
 that object: `review`, `fix_findings`, `address_review`, and `answer_question`. The `foundation`
 prompt asks for a slice manifest written to `{{manifest_file}}`, and `plan` for a plan at
 `.agent/plan.md`, which session recovery reads. Change the words around these as you like; keep the
-shapes exactly as the example pack has them, or the runtime cannot read the answer and the job
+shapes exactly as the example teampack has them, or the runtime cannot read the answer and the job
 parks.
 
 The plan, and for a greenfield job the foundation, must write the spec's requirements in
@@ -203,7 +203,7 @@ so `phases.triage` naming a role that may change files refuses to load, and it i
 the pipeline does after each action; keep it in, since the steps may name only those actions. Add
 your team's own advice around it, such as where to ask for help. The answer is one JSON object, a
 headline, a summary, and numbered steps whose last one says what Resume does and costs; keep its
-shape as the example pack has it. An answer that cannot be read is asked for once more, and then
+shape as the example teampack has it. An answer that cannot be read is asked for once more, and then
 the park is told without an explanation, saying why. The triage runs whatever is left of the
 budget, and its cost is booked to the job.
 
@@ -217,12 +217,12 @@ worktree at `.agent/standards/`, with a generated `INDEX.md` listing each file b
 and the example prompts tell the agent to read the index and then what applies. `.agent/` is never
 committed or pushed.
 
-This is the most valuable part of a pack: the rules your team would tell a new engineer, the ones a
+This is the most valuable part of a teampack: the rules your team would tell a new engineer, the ones a
 review keeps coming back to. Put one subject in each file and start it with a heading that says
 what it covers. Anything a tool can check (a linter, a formatter, a test) is better as a build step
 in the repository than as prose here.
 
-A pack with no `standards/` folder is allowed.
+A teampack with no `standards/` folder is allowed.
 
 ## Skills
 
@@ -253,7 +253,7 @@ folder as a project of that stack. A greenfield job on a stack with no sample pa
 folder it looked for.
 
 Keep the sample small and correct: it must build and pass its own tests, since agents copy what they
-see. The example pack's Node sample is built and tested by this repository's CI.
+see. The example teampack's Node sample is built and tested by this repository's CI.
 
 ## Caps and budget
 
@@ -291,17 +291,17 @@ is often reached before the dollar cap. A resume gives the job a fresh budget.
 
 `coverage_target` is the share of changed lines the tests must run, in percent. `coverage_gate`
 says which flows measure it. A repository that cannot measure says so in its own
-`.agentsatwork.yml`, and then the gate does not run there, whatever the pack says. Falling short
+`.agentsatwork.yml`, and then the gate does not run there, whatever the teampack says. Falling short
 never parks: the role mapped to `coverage_topup` adds tests up to `coverage_topups` times, and the
 pull request says what was reached.
 
-## Checking a pack
+## Checking a teampack
 
 ```sh
 agentsatwork doctor
 ```
 
-loads the pack and reports every problem: a missing key, a role without an agent file, a phase
+loads the teampack and reports every problem: a missing key, a role without an agent file, a phase
 mapped to no role, a route naming an unknown phase, a skill whose front matter is wrong, a prompt
 with an unknown or a missing placeholder, a sample folder no stack recognizes, a role whose harness
 this runtime does not have, and whether each harness is installed and logged in.

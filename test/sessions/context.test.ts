@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { loadPack, type Pack } from '../../src/runtime/pack/pack.js';
+import { loadTeampack, type Teampack } from '../../src/runtime/teampack/teampack.js';
 import { ATTACHMENTS_DIR, SKILLS_DIR, STANDARDS_DIR, STANDARDS_INDEX, leaveAttachments, leaveSkills, leaveStandards } from '../../src/runtime/sessions/context.js';
 
-const EXAMPLE = loadPack(fileURLToPath(new URL('../../packs/example', import.meta.url)));
+const EXAMPLE = loadTeampack(fileURLToPath(new URL('../../teampacks/example', import.meta.url)));
 
 let worktree: string;
 beforeEach(() => {
@@ -39,7 +39,7 @@ describe('the standards', () => {
     expect(readFileSync(join(worktree, STANDARDS_DIR, 'testing.md'), 'utf8')).toContain('# Testing');
   });
 
-  it('are copied fresh, so a file the pack no longer has is gone', () => {
+  it('are copied fresh, so a file the teampack no longer has is gone', () => {
     mkdirSync(join(worktree, STANDARDS_DIR), { recursive: true });
     writeFileSync(join(worktree, STANDARDS_DIR, 'old.md'), '# Old\n');
     leaveStandards(worktree, EXAMPLE);
@@ -47,19 +47,19 @@ describe('the standards', () => {
   });
 
   it('list files in sub-folders, and a file without a heading by its path', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agentsatwork-pack-'));
+    const dir = mkdtempSync(join(tmpdir(), 'agentsatwork-teampack-'));
     mkdirSync(join(dir, 'standards', 'api'), { recursive: true });
     writeFileSync(join(dir, 'standards', 'api', 'errors.md'), 'Errors are problem details.\n');
     writeFileSync(join(dir, 'standards', 'notes.txt'), 'not a standard\n');
-    const files = leaveStandards(worktree, { ...EXAMPLE, dir } as Pack);
+    const files = leaveStandards(worktree, { ...EXAMPLE, dir } as Teampack);
     expect(files).toEqual(['api/errors.md']);
     expect(readFileSync(join(worktree, STANDARDS_INDEX), 'utf8')).toContain('- [api/errors.md](api/errors.md)');
   });
 
-  it('leave nothing when the pack has none', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'agentsatwork-pack-'));
+  it('leave nothing when the teampack has none', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'agentsatwork-teampack-'));
     mkdirSync(join(worktree, STANDARDS_DIR), { recursive: true });
-    expect(leaveStandards(worktree, { ...EXAMPLE, dir } as Pack)).toEqual([]);
+    expect(leaveStandards(worktree, { ...EXAMPLE, dir } as Teampack)).toEqual([]);
     expect(existsSync(join(worktree, STANDARDS_DIR))).toBe(false);
   });
 });

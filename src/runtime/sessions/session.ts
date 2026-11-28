@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { HarnessAdapter, SessionResult } from '../../adapters/harness/harness.js';
 import type { Executor, ProcessHandle } from '../executor/executor.js';
-import type { Pack } from '../pack/pack.js';
+import type { Teampack } from '../teampack/teampack.js';
 import { leaveAttachments, leaveSkills, leaveStandards } from './context.js';
 
 /** What every session of one job shares: where it runs, as whom, and what it may see. */
 export interface SessionSetup {
   worktree: string;
-  pack: Pack;
-  /** The harness adapter of a role, by the role's name in the pack. */
+  teampack: Teampack;
+  /** The harness adapter of a role, by the role's name in the teampack. */
   harnessFor: (roleName: string) => HarnessAdapter;
   executor: Executor;
   /**
@@ -49,7 +49,7 @@ export interface SessionRun {
 }
 
 /**
- * Run one session as a role of the pack. `label` names it in the transcript file and the ledger.
+ * Run one session as a role of the teampack. `label` names it in the transcript file and the ledger.
  * With `resumeSessionId` the session continues an earlier one instead of starting fresh.
  */
 export async function runSession(
@@ -57,7 +57,7 @@ export async function runSession(
   session: { label: string; roleName: string; prompt: string; resumeSessionId?: string; web?: boolean },
   signal?: AbortSignal,
 ): Promise<SessionRun> {
-  const role = setup.pack.roles[session.roleName]!;
+  const role = setup.teampack.roles[session.roleName]!;
   const sessionId = session.resumeSessionId ?? randomUUID();
   const stamp = (setup.now ?? (() => new Date()))().toISOString().replace(/[:.]/g, '-');
   const transcriptPath = join(setup.logsDir, `${session.label}-${stamp}.jsonl`);
@@ -65,11 +65,11 @@ export async function runSession(
 
   let result: SessionResult;
   try {
-    // The pack's standards and this role's skills are left in the worktree before every run, so a
-    // session always reads the pack the runtime started with and never another role's skills.
-    leaveStandards(setup.worktree, setup.pack);
+    // The teampack's standards and this role's skills are left in the worktree before every run, so a
+    // session always reads the teampack the runtime started with and never another role's skills.
+    leaveStandards(setup.worktree, setup.teampack);
     leaveAttachments(setup.worktree, setup.attachmentsDir);
-    const skills = leaveSkills(setup.worktree, setup.pack, session.roleName);
+    const skills = leaveSkills(setup.worktree, setup.teampack, session.roleName);
     const harness = setup.harnessFor(session.roleName);
     const env = setup.envFor(harness);
     result = await harness.run(

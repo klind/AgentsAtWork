@@ -37,7 +37,7 @@ describe('the agentsatwork command', () => {
       database: 'sqlite',
       dry_run: 'true',
       max_concurrent_jobs: '2',
-      pack: fileURLToPath(new URL('../packs/example', import.meta.url)),
+      teampack: fileURLToPath(new URL('../teampacks/example', import.meta.url)),
       repos: '[acme/api]',
       command_env: '[PATH]',
       session_env: '[PATH]',
@@ -216,7 +216,7 @@ describe('the agentsatwork command', () => {
       database: join(dir, 'state', 'db.sqlite'),
       dryRun: true,
       repos: ['acme/api'],
-      packName: 'example',
+      teampackName: 'example',
       caps: { ci_fixes: 4, job_turns: 1500 },
       dashboard: `http://127.0.0.1:${port}/dashboard`,
     });

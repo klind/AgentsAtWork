@@ -9,12 +9,12 @@ import type { HarnessAdapter } from '../../src/adapters/harness/harness.js';
 import { STACKS } from '../../src/adapters/stack/stacks.js';
 import { parseConfig } from '../../src/runtime/config/config.js';
 import { fail, pass } from '../../src/runtime/doctor/check.js';
-import { loadPack } from '../../src/runtime/pack/pack.js';
+import { loadTeampack } from '../../src/runtime/teampack/teampack.js';
 import type { ExecResult, Executor } from '../../src/runtime/executor/executor.js';
 import { hostExecutor } from '../../src/runtime/executor/host.js';
 import { SetupStop, runSetup, tokenLink, type SetupDeps } from '../../src/runtime/setup/setup.js';
 
-const EXAMPLE_PACK = fileURLToPath(new URL('../../packs/example', import.meta.url));
+const EXAMPLE_TEAMPACK = fileURLToPath(new URL('../../teampacks/example', import.meta.url));
 
 const REPO_CONFIG =
   'stack: node\nbase_branch: main\napproval: required\ncommands: { build: "true", test: "true", test_files: "true {files}", timeout_min: 1, whole_suite_in_session: true }\ntest_paths: ["test/**"]\nmigrations: { enabled: false }\ncoverage: { enabled: false }\n' +
@@ -102,7 +102,7 @@ const deps = (changes: Partial<SetupDeps> = {}): SetupDeps => ({
   harnesses: { 'claude-code': claude },
   stacks: STACKS,
   forge,
-  examplePack: EXAMPLE_PACK,
+  exampleTeampack: EXAMPLE_TEAMPACK,
   command: ['/usr/bin/node', '/opt/agentsatwork/dist/runtime/cli.js'],
   healthy: async () => true,
   now: () => new Date('2026-11-26T10:00:00Z'),
@@ -111,7 +111,7 @@ const deps = (changes: Partial<SetupDeps> = {}): SetupDeps => ({
 
 const setup = (changes: Partial<SetupDeps> = {}) => runSetup(file(), deps(changes));
 
-/** The account, then the pack: the suggested tool and each role's suggested model, taken with Enter. */
+/** The account, then the teampack: the suggested tool and each role's suggested model, taken with Enter. */
 const START: readonly string[] = ['', '', '', '', ''];
 
 /** An agent tool as a stand-in, installed or not. */
@@ -135,7 +135,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('agentsatwork setup', () => {
   it('walks from nothing to a running service, writing each answer down, and a second run asks nothing', async () => {
-    // The account and the pack, the playground, the two accounts, the person, and the Enter after the sudo lines.
+    // The account and the teampack, the playground, the two accounts, the person, and the Enter after the sudo lines.
     // The playground pasted as its address.
     answers = [...START, 'https://github.com/acme/api.git', 'coder-bot', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
     hidden = ['coder-token', 'reviewer-token', 'good'];
@@ -148,10 +148,10 @@ describe('agentsatwork setup', () => {
       repos: ['acme/api'],
       people: [{ email: 'dana@acme.example', github: 'dana-acme' }],
       forge: { coder: 'coder-bot', reviewer: 'reviewer-bot', coderToken: 'coder-token', reviewerToken: 'reviewer-token' },
-      pack: join(dir, 'pack'),
+      teampack: join(dir, 'teampack'),
     });
     expect(statSync(join(dir, 'env')).mode & 0o777).toBe(0o600);
-    expect(existsSync(join(dir, 'pack', 'pack.yaml'))).toBe(true);
+    expect(existsSync(join(dir, 'teampack', 'teampack.yaml'))).toBe(true);
     // Neither token is ever printed.
     expect(printed).not.toContain('coder-token');
     expect(printed).toContain(tokenLink('coder', 'acme/api'));
@@ -239,7 +239,7 @@ describe('agentsatwork setup', () => {
     expect(printed).not.toContain('Stack, found');
   });
 
-  it('puts every role of the copied pack on the tool the team names, suggesting no model for a tool other than the example pack\'s', async () => {
+  it('puts every role of the copied teampack on the tool the team names, suggesting no model for a tool other than the example teampack\'s', async () => {
     // The account, a tool that is not one, then codex, and each role's model, the first asked twice.
     answers = ['', 'cursor', 'codex', '', 'codex-big', 'codex-small', 'codex-big'];
     await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
@@ -248,34 +248,34 @@ describe('agentsatwork setup', () => {
     expect(printed).toMatch(/codex's models:\n {3,}https:\/\/learn\.chatgpt\.com\/docs\/models\n/);
     expect(printed).toContain('   Model for the engineer: ');
     expect(printed).not.toContain('Model for the engineer [');
-    const pack = loadPack(join(dir, 'pack'));
-    expect(Object.fromEntries(Object.entries(pack.roles).map(([name, role]) => [name, `${role.harness} ${role.model}`]))).toEqual({
+    const teampack = loadTeampack(join(dir, 'teampack'));
+    expect(Object.fromEntries(Object.entries(teampack.roles).map(([name, role]) => [name, `${role.harness} ${role.model}`]))).toEqual({
       engineer: 'codex codex-big',
       reviewer: 'codex codex-small',
       'test-engineer': 'codex codex-big',
     });
-    // The pack's comments are kept, and the next run, with the pack named, asks nothing about it.
-    expect(readFileSync(join(dir, 'pack', 'pack.yaml'), 'utf8')).toContain('# The example company pack.');
+    // The teampack's comments are kept, and the next run, with the teampack named, asks nothing about it.
+    expect(readFileSync(join(dir, 'teampack', 'teampack.yaml'), 'utf8')).toContain('# The example teampack.');
     expect(printed).toContain(' ✓ agent tool        codex: codex 1.0.0\n');
     printed = '';
     await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
     expect(printed).not.toContain('Which agent tool');
   });
 
-  it('suggests the example pack\'s own models for its tool, and asks nothing about a pack the config already names', async () => {
+  it('suggests the example teampack\'s own models for its tool, and asks nothing about a teampack the config already names', async () => {
     answers = [...START];
     await expect(setup()).rejects.toBeInstanceOf(SetupStop);
-    const example = loadPack(EXAMPLE_PACK);
+    const example = loadTeampack(EXAMPLE_TEAMPACK);
     for (const [name, role] of Object.entries(example.roles)) expect(printed).toContain(`Model for the ${name} [${role.model}]: `);
 
     rmSync(dir, { recursive: true });
     mkdirSync(join(dir, 'home'), { recursive: true });
-    writeFileSync(file(), `runtime_user: agentsatwork\npack: ${EXAMPLE_PACK}\n`);
+    writeFileSync(file(), `runtime_user: agentsatwork\nteampack: ${EXAMPLE_TEAMPACK}\n`);
     printed = '';
     answers = [];
     await expect(setup()).rejects.toBeInstanceOf(SetupStop);
     expect(printed).not.toContain('Which agent tool');
-    expect(printed).toContain(' ✓ pack              example version 1, 3 roles\n');
+    expect(printed).toContain(' ✓ teampack          example version 1, 3 roles\n');
   });
 
   it('offers to install a missing agent tool with its own installer, as the account, and checks it again', async () => {

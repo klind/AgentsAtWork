@@ -1,14 +1,14 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, normalize } from 'node:path';
 import { git } from '../git.js';
-import { renderPrompt } from '../pack/prompts.js';
+import { renderPrompt } from '../teampack/prompts.js';
 import { checkRequirements } from './requirements.js';
 import { runSession, type SessionRun, type SessionSetup } from './session.js';
 
 /** Where the foundation pass leaves the slice manifest (DESIGN.md section 15, closed 2026-11-09). */
 export const MANIFEST_FILE = join('.agent', 'manifest.json');
 
-/** Where the pack's reference sample is copied into the worktree for the passes to read. */
+/** Where the teampack's reference sample is copied into the worktree for the passes to read. */
 export const SAMPLE_DIR = join('.agent', 'sample');
 
 /** Which passes are done, and the commit the pass under way started from. */
@@ -125,7 +125,7 @@ export async function runGenerate(request: GenerateRequest, signal?: AbortSignal
   };
   const failed = (fault?: string): GenerateOutcome => ({ passes, completed: false, ...(fault === undefined ? {} : { fault }) });
 
-  const engineer = request.pack.phases.generate;
+  const engineer = request.teampack.phases.generate;
   const manifestFile = join(request.worktree, MANIFEST_FILE);
   const readManifest = (): Slice[] => {
     if (!existsSync(manifestFile)) throw new ManifestError(`there is no file at ${MANIFEST_FILE}`);
@@ -135,7 +135,7 @@ export async function runGenerate(request: GenerateRequest, signal?: AbortSignal
   // The foundation, and the manifest it ends with. One that cannot be read is asked for once more
   // in the same session, then the job parks, as an unreadable verdict does.
   if (!progress.done.includes('foundation')) {
-    let ran = await run('foundation', engineer, renderPrompt('foundation', request.pack.prompts.foundation, base));
+    let ran = await run('foundation', engineer, renderPrompt('foundation', request.teampack.prompts.foundation, base));
     if (ran.result.isError) return failed();
     try {
       readManifest();
@@ -176,7 +176,7 @@ export async function runGenerate(request: GenerateRequest, signal?: AbortSignal
     const changed = async () => (await changedSince(request.worktree, head)).filter((file) => !before.includes(file));
 
     const values = { ...base, slice: slice.name, folders: slice.folders.map((folder) => `\`${folder}\``).join(', '), depends_on: slice.dependsOn.join(', ') || 'none' };
-    const ran = await run(`slice-${slice.name}`, engineer, renderPrompt('slice', request.pack.prompts.slice, values));
+    const ran = await run(`slice-${slice.name}`, engineer, renderPrompt('slice', request.teampack.prompts.slice, values));
     if (ran.result.isError) return failed();
 
     // Held to its folders (decided 2026-11-09): once sent back with the list, then the job parks.
@@ -195,8 +195,8 @@ export async function runGenerate(request: GenerateRequest, signal?: AbortSignal
 
   for (const pass of ['tests', 'finalize'] as const) {
     if (progress.done.includes(pass)) continue;
-    const roleName = pass === 'tests' ? request.pack.phases.tests : engineer;
-    const ran = await run(pass, roleName, renderPrompt(pass, request.pack.prompts[pass], base));
+    const roleName = pass === 'tests' ? request.teampack.phases.tests : engineer;
+    const ran = await run(pass, roleName, renderPrompt(pass, request.teampack.prompts[pass], base));
     if (ran.result.isError) return failed();
     await finished(pass);
   }

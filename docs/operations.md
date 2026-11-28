@@ -6,7 +6,7 @@ in `DESIGN.md`; this guide says what to do.
 Two rules hold everywhere:
 
 - **Every setting is written.** The runtime config, the secrets file's required keys, each
-  repository's `.agentsatwork.yml`, the pack, and every spec must state every key. A key that is
+  repository's `.agentsatwork.yml`, the teampack, and every spec must state every key. A key that is
   missing, misspelled, or of the wrong type refuses to start, and every problem is reported at once
   with its line.
 - **One place for each thing.** Settings come from the config file and nowhere else; no environment
@@ -30,7 +30,7 @@ or be relative to the config file (never to the folder the runtime was started f
 | `database` | `sqlite` (a file in the runtime root) or `postgres` (with `DATABASE_URL` in the secrets file). |
 | `dry_run` | `true`: every push, pull request, review, comment, merge, and notification is logged, not done. |
 | `max_concurrent_jobs` | How many jobs may have work under way at once: a session, a build, a fetch. A job that only waits (for CI, a person, a rate limit) holds no place. |
-| `pack` | The folder that holds the company pack's `pack.yaml`. |
+| `teampack` | The folder that holds the teampack's `teampack.yaml`. |
 | `repos` | The allow list, as `owner/name`. A spec must name a repository exactly as written here, casing included. |
 | `command_env` | The environment variables the repository's build, test, migration, and coverage commands may see, by name. Nothing else passes through. |
 | `session_env` | The same for an agent session: what the agent tool needs to run and reach its model provider. Login variables of gh and git are refused here, and so are `CLAUDE_CODE_OAUTH_TOKEN`, `CODEX_HOME`, and `XDG_DATA_HOME`, which carry a person's own login. |
@@ -76,7 +76,7 @@ anything. `doctor` finds a token that still waits for approval.
 Every job runs on the agent logins of the person whose issue it is, so each person's own
 subscription pays for their jobs. The job keeps that person's email from the moment intake takes
 the issue; a later change to `people` never moves a running job. An issue whose author is not on
-the list, or is listed without a login to a tool the pack uses, is refused with a comment. An issue
+the list, or is listed without a login to a tool the teampack uses, is refused with a comment. An issue
 the runtime filed itself (a flaky test, a follow-up) runs on the person of the job it came from.
 
 Add a person, or renew their logins, on the server as the runtime's account:
@@ -85,7 +85,7 @@ Add a person, or renew their logins, on the server as the runtime's account:
 agentsatwork people add dana@acme.example
 ```
 
-It asks for their GitHub login, then installs their login to each tool the pack uses: for Claude
+It asks for their GitHub login, then installs their login to each tool the teampack uses: for Claude
 Code the token they make on their own machine with `claude setup-token` and send over a safe
 channel, pasted without being shown; for Codex and OpenCode the tool's own login, whose link and
 code they open on their own machine. Each new login is tried with a session of one turn before it
@@ -149,7 +149,7 @@ fails on tests after a session, which is the evidence for changing it.
 push the runtime makes a throwaway copy of the branch, undoes the round's changes to code there,
 keeps its changes to tests, and runs the build and then the test files the round changed. Those
 tests must fail, with the stack's reader naming a failed test. When they still pass, the engineer is
-asked to make them check the change, up to the pack's `proof_fixes` cap, and then the job parks.
+asked to make them check the change, up to the teampack's `proof_fixes` cap, and then the job parks.
 When the build fails in the copy, or the tests fail without naming a test, the proof cannot tell
 and the job goes on; the pull request says so. Before the first push the round is everything since
 the base branch; after it, what changed since the last push.
@@ -180,8 +180,8 @@ which can be sessions of many minutes, then closes the dashboard and the databas
 exits 1 with the reason when it cannot start as configured, and 2 on wrong usage. There is no
 background mode: under systemd or another service manager, run the same command with `--config`.
 
-`doctor` checks the runtime root, the STOP file, the database and its pending migrations, the pack,
-the environment lists, `git` and `gh`, each agent tool the pack uses (there and logged in), both
+`doctor` checks the runtime root, the STOP file, the database and its pending migrations, the teampack,
+the environment lists, `git` and `gh`, each agent tool the teampack uses (there and logged in), both
 tokens and their accounts, and for each repository: reachable, writable by both tokens, a valid
 `.agentsatwork.yml` naming a known stack, whether the slow-suite check is on and which step it
 times, the required checks, how the base branch takes a merge, the auto-merge label, and Docker
@@ -254,7 +254,7 @@ looked, so nobody's work is overwritten. This is the pipeline's only force push.
 Once the pull request is open, the base is merged in, never rebased, so people reviewing it keep
 their view: at the start of every CI fix, so the fix works on the code as it would be merged, and
 whenever GitHub reports that the pull request no longer merges. Every conflict, in the rebase, in
-the merge before a CI fix, or on the open pull request, counts toward the pack's
+the merge before a CI fix, or on the open pull request, counts toward the teampack's
 `caps.conflict_resolutions`.
 
 ## The pull request's description
@@ -329,7 +329,7 @@ decision ("2 unfixed findings to file or dismiss"), until each is filed or dismi
 
 A job's name opens its own page, which refreshes while the job runs. While the job is parked, the
 park's explanation and its steps are at the top. Once the job has merged, **Findings nobody fixed**
-lists each review finding whose code was left as it was: those below the pack's `fix_severity`, and
+lists each review finding whose code was left as it was: those below the teampack's `fix_severity`, and
 those the engineer declined for a reason the reviewer accepted. Each has:
 
 - **File and start as job**, with an optional note beside it. It files one issue, assigned to the
@@ -384,7 +384,7 @@ fails. Look at the reason on the dashboard, fix what it names, and press Resume.
 
 Before anyone is told of a park, a short read-only session explains it: what happened, in plain
 words, and numbered steps saying where to click, what to write, which commands to run, and what
-Resume then does and roughly costs. The pack names the role that runs it (`phases.triage`). The
+Resume then does and roughly costs. The teampack names the role that runs it (`phases.triage`). The
 notification, the comment on the job's issue, and the job's page all carry the explanation, so the
 one message arrives a few minutes after the park. It is the only session that may search and fetch
 the web, to confirm an outside cause such as an outage. It runs whatever is left of the budget, and
@@ -422,7 +422,7 @@ nothing is new since the park: no comment by a person, no new commit on the bran
 the pull request's or the issue's text. The refusal says what to write and where. There is no way
 past it but to write, or to push. When GitHub cannot be read, the resume goes on.
 
-The pack sets the caps and the budget (see [pack-authoring.md](pack-authoring.md#caps-and-budget)).
+The teampack sets the caps and the budget (see [teampack-authoring.md](teampack-authoring.md#caps-and-budget)).
 The budget is checked before every session and review round, so the session that crosses a line
 runs to its end. Spend is booked from the transcripts on disk. Codex reports no cost, so the dollar
 cap does not count its sessions; the token cap does.
@@ -478,7 +478,7 @@ Each flaky test and each slow step is filed as an issue of the repository, assig
 account, so it becomes a job by itself. Its YAML block says `flow: brownfield`,
 `auto_merge: true`, and `approval: not_required`. The issue's text is the runtime's own: the facts,
 with links to the failed and passed runs, and general rules for the fix. Company rules come through
-the pack's standards. When the same check found the same test or step before and that issue is
+the teampack's standards. When the same check found the same test or step before and that issue is
 still open, the runtime comments on it instead of filing another. A job taken from an issue a check
 filed is never checked itself, so a fix cannot file an issue about itself. Nothing is filed in dry
 run; the ledger says what would have been.

@@ -15,7 +15,7 @@ import { createScheduler } from '../../src/runtime/effects/worker.js';
 import { hostExecutor } from '../../src/runtime/executor/host.js';
 import type { PushLease } from '../../src/runtime/git.js';
 import { silentLogger } from '../../src/runtime/log.js';
-import { loadPack, type Pack } from '../../src/runtime/pack/pack.js';
+import { loadTeampack, type Teampack } from '../../src/runtime/teampack/teampack.js';
 import { NotifyError, type NotifyEvent } from '../../src/runtime/notify/notify.js';
 import type { Job } from '../../src/runtime/store/job-store.js';
 import { Worktrees } from '../../src/runtime/worktree/worktrees.js';
@@ -23,7 +23,7 @@ import { resumeRefusal } from '../../src/runtime/park/park.js';
 import { Scenario } from '../support/scenario.js';
 import { fakeCi, type CiState } from '../support/ci.js';
 
-const PACK = loadPack(fileURLToPath(new URL('../../packs/example', import.meta.url)));
+const TEAMPACK = loadTeampack(fileURLToPath(new URL('../../teampacks/example', import.meta.url)));
 const OK: SessionResult = { sessionId: 'sess-1', isError: false, turns: 5, resultText: 'done', costUsd: 0.1 };
 
 const repoConfig = (changes: Record<string, string> = {}) =>
@@ -444,18 +444,18 @@ beforeEach(async () => {
   notifyFails = false;
   containersMade = [];
   inContainer = [];
-  await start(PACK);
+  await start(TEAMPACK);
 });
 
-/** A fresh database and effect worker, running under `pack`. */
-async function start(pack: Pack): Promise<void> {
+/** A fresh database and effect worker, running under `teampack`. */
+async function start(teampack: Teampack): Promise<void> {
   scenario = await Scenario.start({
-    policy: pack.policy,
+    policy: teampack.policy,
     executorFor: (store) =>
       (worker = createEffectExecutor({
         store,
         runtimeRoot: root,
-        pack,
+        teampack,
         worktrees: new Worktrees({ runtimeRoot: root, remoteUrl: () => remote }),
         harnesses: { 'claude-code': harness },
         stacks: { node: nodeStack },
@@ -583,7 +583,7 @@ describe('the effect handlers', () => {
 
   it('park a job that has used up its budget before the next session, and give it a fresh budget on resume', async () => {
     await scenario.close();
-    await start({ ...PACK, budget: { ...PACK.budget, job_cost_usd: 0.15 } });
+    await start({ ...TEAMPACK, budget: { ...TEAMPACK.budget, job_cost_usd: 0.15 } });
     verdicts = [finding('High'), CLEAN];
     const parked = await run();
 
@@ -606,13 +606,13 @@ describe('the effect handlers', () => {
 
   it('park a job whose hours are used up, and one that is out of turns', async () => {
     const late = await create();
-    scenario.advance(PACK.budget.job_hours * 3_600_000);
+    scenario.advance(TEAMPACK.budget.job_hours * 3_600_000);
     expect(await carry(late)).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: job_hours' });
     expect(sessions).toEqual([]);
 
     await scenario.store.apply(late.id, { type: 'CancelRequested', by: 'test' });
     await scenario.close();
-    await start({ ...PACK, budget: { ...PACK.budget, job_turns: 10 } });
+    await start({ ...TEAMPACK, budget: { ...TEAMPACK.budget, job_turns: 10 } });
     expect(await run()).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: job_turns' });
     expect(sessions.map(step)).toEqual(['plan', 'implement']);
   });
@@ -851,7 +851,7 @@ describe('the effect handlers', () => {
 
   it('number the findings of a later round by that round, also after a resume has reset the caps', async () => {
     await scenario.close();
-    await start({ ...PACK, policy: { ...PACK.policy, caps: { ...PACK.policy.caps, review_rounds: 1 } } });
+    await start({ ...TEAMPACK, policy: { ...TEAMPACK.policy, caps: { ...TEAMPACK.policy.caps, review_rounds: 1 } } });
     verdicts = [finding('High'), finding('High'), finding('Low'), CLEAN];
     const parked = await run();
     expect(parked).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: review_rounds' });
@@ -862,8 +862,8 @@ describe('the effect handlers', () => {
     expect((await scenario.store.findings(job.id)).map((one) => one.id)).toEqual(['reviewer-1-1', 'reviewer-2-1', 'reviewer-3-1']);
   });
 
-  it('send back every finding, a Low one too, when the pack says fix_severity: Low', async () => {
-    expect(PACK.fixSeverity).toBe('Low');
+  it('send back every finding, a Low one too, when the teampack says fix_severity: Low', async () => {
+    expect(TEAMPACK.fixSeverity).toBe('Low');
     verdicts = [finding('Low'), CLEAN];
     const job = await run();
 
@@ -872,9 +872,9 @@ describe('the effect handlers', () => {
     expect(sessions[3]!.prompt).toContain('Fix every finding of these severities: Critical, High, Medium, Low.');
   });
 
-  it('keep the latest findings in the worktree, and leave alone those below the fix_severity of the pack', async () => {
+  it('keep the latest findings in the worktree, and leave alone those below the fix_severity of the teampack', async () => {
     await scenario.close();
-    await start({ ...PACK, fixSeverity: 'High' });
+    await start({ ...TEAMPACK, fixSeverity: 'High' });
     verdicts = [finding('Medium')];
     const job = await run();
 
@@ -936,12 +936,12 @@ describe('the effect handlers', () => {
     expect(gate.log).toContain('2 tests failed');
   });
 
-  it("tell the engineer to run the whole suite once at the end, in the pack's words, when the repository says so", async () => {
+  it("tell the engineer to run the whole suite once at the end, in the teampack's words, when the repository says so", async () => {
     await run();
     expect(sessions[1]!.prompt).toContain('run the build and the whole test suite once, before your');
   });
 
-  it("tell the engineer to run only the tests for what it changed, in the pack's words, when the repository says so", async () => {
+  it("tell the engineer to run only the tests for what it changed, in the teampack's words, when the repository says so", async () => {
     setRepoConfig(repoConfig({ commands: '{ build: "test -f feature.ts", test: "true", test_files: "true {files}", timeout_min: 1, whole_suite_in_session: false }' }));
     await run();
     expect(sessions[1]!.prompt).toContain('Do not run the whole test suite: the pipeline runs it after your');
@@ -954,7 +954,7 @@ describe('the effect handlers', () => {
 
     expect(existsSync(join(root, 'worktrees', NAME, 'tests-ran'))).toBe(false);
     expect(job).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: build_repairs' });
-    expect(sessions.filter((s) => step(s) === 'repair')).toHaveLength(PACK.policy.caps.build_repairs);
+    expect(sessions.filter((s) => step(s) === 'repair')).toHaveLength(TEAMPACK.policy.caps.build_repairs);
   });
 
   it('add a migration when the check asks for one, then build again before review', async () => {
@@ -1017,8 +1017,8 @@ describe('the effect handlers', () => {
   });
 
   describe('in the coverage gate', () => {
-    /** The example pack with the gate on for brownfield, as the job here is. */
-    const measuring = { ...PACK, policy: { ...PACK.policy, coverageGate: { greenfield: true, brownfield: true } } };
+    /** The example teampack with the gate on for brownfield, as the job here is. */
+    const measuring = { ...TEAMPACK, policy: { ...TEAMPACK.policy, coverageGate: { greenfield: true, brownfield: true } } };
     /** A coverage command that reports the feature's one line, run once a file named `covered` exists. */
     const lcov = (hits: string) => `mkdir -p coverage && printf 'SF:feature.ts\\nDA:1,'${hits}'\\nend_of_record\\n' > coverage/lcov.info`;
     const measured = (command: string, report = 'coverage/lcov.info') =>
@@ -1070,7 +1070,7 @@ describe('the effect handlers', () => {
       const job = await run();
 
       expect(job.state).toBe('AwaitingCi');
-      expect(sessions.filter((s) => step(s) === 'top-up')).toHaveLength(PACK.policy.caps.coverage_topups);
+      expect(sessions.filter((s) => step(s) === 'top-up')).toHaveLength(TEAMPACK.policy.caps.coverage_topups);
       expect(await description(job)).toContain(
         'The tests run 0 percent of the changed lines (0 of 1) after 3 rounds of added tests; the aim is 75 percent. This is short of the aim. ' +
           'Coverage never stops a job, so these changed lines are left without a test:\n\n- `feature.ts`: line 1',
@@ -1128,7 +1128,7 @@ describe('the effect handlers', () => {
     for (const session of sessions) expect(session.env).toEqual({ PATH: '/usr/bin:/bin', LOGIN: 'dana' });
   });
 
-  it("park the job before any work when its person has no login to a tool the pack uses, and use nobody else's", async () => {
+  it("park the job before any work when its person has no login to a tool the teampack uses, and use nobody else's", async () => {
     rmSync(join(root, 'people', 'dana@acme.example', 'claude-code', 'login'));
     const job = await run();
     expect(job.state).toBe('NeedsHuman');
@@ -1256,7 +1256,7 @@ describe('the effect handlers', () => {
 
   it('park the job when CI fixes run out, and resume it with a fresh count', async () => {
     await scenario.close();
-    await start({ ...PACK, policy: { ...PACK.policy, caps: { ...PACK.policy.caps, ci_fixes: 1 } } });
+    await start({ ...TEAMPACK, policy: { ...TEAMPACK.policy, caps: { ...TEAMPACK.policy.caps, ci_fixes: 1 } } });
     const job = await redOnCi();
     await poll();
     await carry(job);
@@ -1558,7 +1558,7 @@ describe('the effect handlers', () => {
       const job = await run();
 
       expect(job).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: proof_fixes' });
-      expect(sessions.map(step).filter((one) => one === 'proof')).toHaveLength(PACK.policy.caps.proof_fixes);
+      expect(sessions.map(step).filter((one) => one === 'proof')).toHaveLength(TEAMPACK.policy.caps.proof_fixes);
     });
 
     it('cannot tell, and carry on, when the build fails with the code undone', async () => {
@@ -1711,7 +1711,7 @@ describe('the effect handlers', () => {
       redRunOf(m1, [MAIN_TEST]);
       await poll();
       expect((await carry(job)).state).toBe('WaitingOnBase');
-      scenario.advance(PACK.budget.job_hours * 3_600_000);
+      scenario.advance(TEAMPACK.budget.job_hours * 3_600_000);
 
       // The base is fixed, and the check is still red for a reason of the job's own: the CI fix runs.
       landOnBase('fix.ts');
@@ -1914,7 +1914,7 @@ describe('the effect handlers', () => {
 
   it('park the job once the queue has thrown out its pull request more often than the cap allows', async () => {
     await scenario.close();
-    await start({ ...PACK, policy: { ...PACK.policy, caps: { ...PACK.policy.caps, merge_queue_evictions: 1 } } });
+    await start({ ...TEAMPACK, policy: { ...TEAMPACK.policy, caps: { ...TEAMPACK.policy.caps, merge_queue_evictions: 1 } } });
     way = { kind: 'queue' };
     const job = await approvedOnGreen();
     await poll();
@@ -2247,7 +2247,7 @@ describe('the effect handlers', () => {
 
   it('say once on the pull request that no more questions are answered past the cap', async () => {
     await scenario.close();
-    await start({ ...PACK, policy: { ...PACK.policy, caps: { ...PACK.policy.caps, question_rounds: 1 } } });
+    await start({ ...TEAMPACK, policy: { ...TEAMPACK.policy, caps: { ...TEAMPACK.policy.caps, question_rounds: 1 } } });
     const job = await humanDriven();
     agent = personAware();
     onReviews = [review(4, 'COMMENTED', 'bob', 'Why?')];
@@ -2953,7 +2953,7 @@ describe('the cleanup of an ended job', () => {
 });
 
 describe('a parked job', () => {
-  /** The prompt as the pack wrote it, without what people wrote since the park put before it. */
+  /** The prompt as the teampack wrote it, without what people wrote since the park put before it. */
   const asWritten = (request: SessionRequest): SessionRequest =>
     request.prompt.startsWith('The job stopped') ? { ...request, prompt: request.prompt.slice(request.prompt.indexOf('\n\n---\n\n') + 7) } : request;
 
@@ -3168,7 +3168,7 @@ describe('a greenfield job', () => {
     return OK;
   };
 
-  it('generates in passes with the pack\'s sample at hand, then goes on as any job does', async () => {
+  it('generates in passes with the teampack\'s sample at hand, then goes on as any job does', async () => {
     agent = builds;
     const job = await carry(await scenario.store.create({ ...NEW_JOB, flow: 'greenfield' }).then((made) => {
       mkdirSync(join(root, 'jobs', made.name), { recursive: true });
@@ -3192,10 +3192,10 @@ describe('a greenfield job', () => {
     expect(passes.map((entry) => (entry.detail.event as { pass: string }).pass)).toEqual(['foundation', 'slice:create-note', 'tests', 'finalize']);
   });
 
-  it('parks the job when the pack has no reference sample for the repository\'s stack', async () => {
+  it('parks the job when the teampack has no reference sample for the repository\'s stack', async () => {
     scenario.close();
-    const bare = realpathSync(mkdtempSync(join(tmpdir(), 'agentsatwork-bare-pack-')));
-    await start({ ...PACK, dir: bare });
+    const bare = realpathSync(mkdtempSync(join(tmpdir(), 'agentsatwork-bare-teampack-')));
+    await start({ ...TEAMPACK, dir: bare });
     agent = builds;
     const made = await scenario.store.create({ ...NEW_JOB, flow: 'greenfield' });
     mkdirSync(join(root, 'jobs', made.name), { recursive: true });
@@ -3203,7 +3203,7 @@ describe('a greenfield job', () => {
     const job = await carry(made);
 
     expect(job.state).toBe('NeedsHuman');
-    expect(job.reason).toBe(`the pack has no reference sample for the node stack: there is no folder ${join(bare, 'samples', 'node')}. A greenfield job builds to that sample.`);
+    expect(job.reason).toBe(`the teampack has no reference sample for the node stack: there is no folder ${join(bare, 'samples', 'node')}. A greenfield job builds to that sample.`);
     expect(sessions).toEqual([]);
   });
 });

@@ -17,7 +17,7 @@ const SETTINGS: Record<string, string> = {
   database: 'database: sqlite',
   dry_run: 'dry_run: true',
   max_concurrent_jobs: 'max_concurrent_jobs: 2',
-  pack: 'pack: ./packs/example',
+  teampack: 'teampack: ./teampacks/example',
   repos: 'repos:\n  - acme/api',
   command_env: 'command_env: [PATH, HOME]',
   session_env: 'session_env: [PATH, HOME]',
@@ -66,7 +66,7 @@ describe('a valid config', () => {
       database: { kind: 'sqlite', file: join(homedir(), 'agentsatwork', 'db.sqlite') },
       dryRun: true,
       maxConcurrentJobs: 2,
-      pack: '/etc/agentsatwork/packs/example',
+      teampack: '/etc/agentsatwork/teampacks/example',
       repos: ['acme/api'],
       commandEnv: ['PATH', 'HOME'],
       sessionEnv: ['PATH', 'HOME'],
@@ -180,7 +180,7 @@ runtime_root: ~/agentsatwork
 database: sqlite            # or postgres://...
 dry_run: true
 max_concurrent_jobs: 2
-pack: ./packs/example
+teampack: ./teampacks/example
 repos:                      # allow list
   - acme/api
   - Acme/Web
@@ -283,7 +283,7 @@ describe('a wrong config refuses to start', () => {
       'database: is required',
       'dry_run: is required',
       'max_concurrent_jobs: is required',
-      'pack: is required',
+      'teampack: is required',
       'command_env: is required',
       'session_env: is required',
       'forge.kind: is required',
@@ -322,7 +322,7 @@ dashboard: { bind: nonsense }
       'secrets_file: is required',
       'runtime_user: is required',
       'runtime_root: is required',
-      'pack: is required',
+      'teampack: is required',
       'database: expected "sqlite" or "postgres"',
       'dry_run: expected true or false',
       'max_concurrent_jobs: must be at least 1',
@@ -368,7 +368,7 @@ dashboard: { bind: nonsense }
   });
 
   it('reports YAML syntax errors with their position', () => {
-    const [problem] = problems('pack: [unclosed\n');
+    const [problem] = problems('teampack: [unclosed\n');
     expect(problem).toMatchObject({ path: '(file)', line: expect.any(Number) });
   });
 });

@@ -13,7 +13,7 @@ import { render, type CheckLine } from '../doctor/check.js';
 import { coderAccess, repository, reviewerAccess, runDoctor, type DoctorDeps } from '../doctor/doctor.js';
 import type { Executor } from '../executor/executor.js';
 import { ListedEnvError, listedEnvironment } from '../executor/listed-env.js';
-import { PackNotFoundError, loadPack, type Pack } from '../pack/pack.js';
+import { TeampackNotFoundError, loadTeampack, type Teampack } from '../teampack/teampack.js';
 import { PeopleError, addPerson, type AddIo } from '../people/add.js';
 import { harnessesUsed } from '../people/people.js';
 import { REPO_CONFIG_FILE } from '../repo/repo-config.js';
@@ -37,8 +37,8 @@ export interface SetupDeps {
   harnesses: Record<string, HarnessAdapter>;
   stacks: Record<string, StackAdapter>;
   forge: (token: string) => ForgeAdapter;
-  /** The example pack shipped with AgentsAtWork, copied as the first pack. */
-  examplePack: string;
+  /** The example teampack shipped with AgentsAtWork, copied as the first teampack. */
+  exampleTeampack: string;
   /** How the service starts the runtime: Node and the command's script, both absolute. */
   command: readonly [string, string];
   /** Whether the dashboard answers its health check at the address. */
@@ -111,14 +111,14 @@ export async function runSetup(file: string, setupDeps: SetupDeps): Promise<void
   const draft = new Draft(file);
   await account(draft, deps);
   places(draft, deps);
-  const pack = await packStep(draft, deps);
-  await programs(draft, pack, deps);
+  const teampack = await teampackStep(draft, deps);
+  await programs(draft, teampack, deps);
   const repo = await playground(draft, deps);
   const coderToken = await githubAccount('coder', draft, repo, deps);
   const reviewerToken = await githubAccount('reviewer', draft, repo, deps);
   await repoConfig(draft, repo, deps.forge(coderToken), deps);
   await codeHost(repo, deps.forge(coderToken), deps.forge(reviewerToken), deps);
-  const config = await firstPerson(draft, pack, deps);
+  const config = await firstPerson(draft, teampack, deps);
   await doctor(config, deps);
   await service(config, deps);
   finish(config, repo, deps);
@@ -218,12 +218,12 @@ async function account(draft: Draft, deps: Run): Promise<void> {
 
 /**
  * Step 4, the programs setup and the runtime need (decisions 15, 19, and 21): Node, git, gh, and
- * each agent tool the pack's roles use, as a session would find it. A missing agent tool with an
+ * each agent tool the teampack's roles use, as a session would find it. A missing agent tool with an
  * install line is offered to be installed there and then, as this account; every program still
- * missing is named with its install page in one stop. The pack is read as it stands on every run, so
- * a pack moved to another tool later is checked too.
+ * missing is named with its install page in one stop. The teampack is read as it stands on every run, so
+ * a teampack moved to another tool later is checked too.
  */
-async function programs(draft: Draft, pack: Pack, deps: Run): Promise<void> {
+async function programs(draft: Draft, teampack: Teampack, deps: Run): Promise<void> {
   const missing: string[] = [];
   const major = Number(deps.nodeVersion.split('.')[0]);
   if (!(major >= 24)) missing.push(`Node ${deps.nodeVersion} is too old; AgentsAtWork needs Node 24 or newer. Install it: ${INSTALL_PAGES.node}`);
@@ -241,14 +241,14 @@ async function programs(draft: Draft, pack: Pack, deps: Run): Promise<void> {
   }
   const tools: string[] = [];
   let headed = false;
-  for (const id of harnessesUsed(pack)) {
-    const roles = Object.entries(pack.roles)
+  for (const id of harnessesUsed(teampack)) {
+    const roles = Object.entries(teampack.roles)
       .filter(([, role]) => role.harness === id)
       .map(([name]) => name);
     const uses = `The ${roles.join(', ')} ${roles.length === 1 ? 'role uses' : 'roles use'} it`;
     const harness = deps.harnesses[id];
     if (!harness) {
-      missing.push(`The pack's roles use the agent tool ${id}, and this version has no such harness adapter. Use one of ${Object.keys(deps.harnesses).join(', ')} in ${pack.file}.`);
+      missing.push(`The teampack's roles use the agent tool ${id}, and this version has no such harness adapter. Use one of ${Object.keys(deps.harnesses).join(', ')} in ${teampack.file}.`);
       continue;
     }
     const check = async () => (await harness.check({ executor: deps.executor, env, cwd: draft.dir }))[0];
@@ -351,48 +351,48 @@ function setSecret(file: string, key: string, value: string): void {
 }
 
 /**
- * Step 3, the pack (decision 19): a copy of the example pack beside the config, every role on the
+ * Step 3, the teampack (decision 19): a copy of the example teampack beside the config, every role on the
  * agent tool the team uses, made the team's own later with onboard. The answers are asked before
- * anything is written, and `pack` is set in the config last, so a run stopped halfway asks again.
- * A config that already names a pack is asked nothing.
+ * anything is written, and `teampack` is set in the config last, so a run stopped halfway asks again.
+ * A config that already names a teampack is asked nothing.
  */
-async function packStep(draft: Draft, deps: Run): Promise<Pack> {
-  if (draft.get('pack') === undefined) {
-    deps.ui.heading(3, STEPS, 'The pack');
-    const example = loadPack(deps.examplePack);
+async function teampackStep(draft: Draft, deps: Run): Promise<Teampack> {
+  if (draft.get('teampack') === undefined) {
+    deps.ui.heading(3, STEPS, 'The teampack');
+    const example = loadTeampack(deps.exampleTeampack);
     const tool = await askTool(example, deps);
     const models: Record<string, string> = {};
     for (const role of Object.keys(example.roles)) models[role] = await askModel(role, tool, example, deps);
-    const copy = join(draft.dir, 'pack');
-    if (!existsSync(copy)) cpSync(deps.examplePack, copy, { recursive: true });
-    setRoles(join(copy, 'pack.yaml'), tool, models);
+    const copy = join(draft.dir, 'teampack');
+    if (!existsSync(copy)) cpSync(deps.exampleTeampack, copy, { recursive: true });
+    setRoles(join(copy, 'teampack.yaml'), tool, models);
     deps.io.out('\n');
-    deps.ui.explain(`Copied the example pack to ${copy}, every role on ${tool}. agentsatwork onboard makes it your team's own; roles on different tools are set in its pack.yaml.`);
-    draft.set(['pack'], 'pack');
+    deps.ui.explain(`Copied the example teampack to ${copy}, every role on ${tool}. agentsatwork onboard makes it your team's own; roles on different tools are set in its teampack.yaml.`);
+    draft.set(['teampack'], 'teampack');
   }
   try {
-    const pack = loadPack(draft.path('pack')!);
-    ok(deps, 'pack', `${pack.name} version ${pack.version}, ${Object.keys(pack.roles).length} roles`);
-    return pack;
+    const teampack = loadTeampack(draft.path('teampack')!);
+    ok(deps, 'teampack', `${teampack.name} version ${teampack.version}, ${Object.keys(teampack.roles).length} roles`);
+    return teampack;
   } catch (error) {
-    if (error instanceof ConfigError || error instanceof PackNotFoundError) throw new SetupStop(`${error.message}\nCorrect the pack, or point pack in ${draft.file} at the right folder.`);
+    if (error instanceof ConfigError || error instanceof TeampackNotFoundError) throw new SetupStop(`${error.message}\nCorrect the teampack, or point teampack in ${draft.file} at the right folder.`);
     throw error;
   }
 }
 
-/** The agent tool every role runs on, one of the harness adapters, suggesting the example pack's own. */
-async function askTool(example: Pack, deps: Run): Promise<string> {
+/** The agent tool every role runs on, one of the harness adapters, suggesting the example teampack's own. */
+async function askTool(example: Teampack, deps: Run): Promise<string> {
   const tools = Object.keys(deps.harnesses);
   const suggested = harnessesUsed(example).find((id) => tools.includes(id)) ?? tools[0]!;
-  deps.ui.explain('The agents run on an agent tool your team already uses, each job on the subscription of the person whose issue it is. Every role of the pack gets the tool you name; roles on different tools are a later edit of the pack.');
+  deps.ui.explain('The agents run on an agent tool your team already uses, each job on the subscription of the person whose issue it is. Every role of the teampack gets the tool you name; roles on different tools are a later edit of the teampack.');
   return deps.ui.choose('Which agent tool does your team use?', tools, suggested);
 }
 
 /**
- * A role's model. The example pack's model is suggested when its role is on the same tool; for the
+ * A role's model. The example teampack's model is suggested when its role is on the same tool; for the
  * other tools nothing is suggested (decision 19), and the person names it from the tool's own list.
  */
-async function askModel(role: string, tool: string, example: Pack, deps: Run): Promise<string> {
+async function askModel(role: string, tool: string, example: Teampack, deps: Run): Promise<string> {
   const exampleRole = example.roles[role]!;
   const suggested = exampleRole.harness === tool ? exampleRole.model : undefined;
   if (role === Object.keys(example.roles)[0]) {
@@ -408,7 +408,7 @@ async function askModel(role: string, tool: string, example: Pack, deps: Run): P
   }
 }
 
-/** Write the tool and each role's model into a pack.yaml, its comments kept. */
+/** Write the tool and each role's model into a teampack.yaml, its comments kept. */
 function setRoles(file: string, tool: string, models: Record<string, string>): void {
   const doc = parseDocument(readFileSync(file, 'utf8'));
   for (const [role, model] of Object.entries(models)) {
@@ -581,14 +581,14 @@ async function codeHost(repo: string, coder: ForgeAdapter, reviewer: ForgeAdapte
 }
 
 /** Step 10, the first person (decision 8): `people add` for whoever runs setup, their own logins checked by a session of one turn. */
-async function firstPerson(draft: Draft, pack: Pack, deps: Run): Promise<Config> {
+async function firstPerson(draft: Draft, teampack: Teampack, deps: Run): Promise<Config> {
   let config = draft.config();
   if (config.people.length === 0) {
     deps.ui.heading(10, STEPS, 'You, the first person');
     deps.ui.explain('Each job runs on the agent logins of the person whose issue it is: their own subscription, so what each spent can be seen. Add yourself first; colleagues are added later with agentsatwork people add <email>.');
     const email = await deps.ui.ask('Your email');
     try {
-      await addPerson(email, config, { pack, harnesses: deps.harnesses, executor: deps.executor, environment: deps.environment, io: deps.io, ...(deps.now ? { now: deps.now } : {}) });
+      await addPerson(email, config, { teampack, harnesses: deps.harnesses, executor: deps.executor, environment: deps.environment, io: deps.io, ...(deps.now ? { now: deps.now } : {}) });
     } catch (error) {
       if (error instanceof PeopleError) throw new SetupStop(error.message);
       throw error;
