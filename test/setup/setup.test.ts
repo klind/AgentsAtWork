@@ -137,7 +137,8 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe('agentsatwork setup', () => {
   it('walks from nothing to a running service, writing each answer down, and a second run asks nothing', async () => {
     // The account and the pack, the playground, the two accounts, the person, and the Enter after the sudo lines.
-    answers = [...START, 'acme/api', 'coder-bot', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
+    // The playground pasted as its address.
+    answers = [...START, 'https://github.com/acme/api.git', 'coder-bot', 'reviewer-bot', 'dana@acme.example', 'dana-acme', ''];
     hidden = ['coder-token', 'reviewer-token', 'good'];
     await setup();
 

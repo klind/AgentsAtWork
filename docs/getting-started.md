@@ -134,9 +134,8 @@ The first jobs run in one GitHub repository of your choice, the playground. Any 
 and while `dry_run` is on nothing is pushed or opened in it.
 
 We recommend a copy of one of your own repositories: the agents work on code like yours, and the
-original is never touched. GitHub does not fork into the owner's own organization, and forking a
-private repository depends on the organization's policy, so a copy is often a new repository with
-the code pushed into it. In the playground:
+original is never touched. Once you are comfortable, switch to your real repositories, or add
+them beside it ([below](#your-own-repositories)). In the playground:
 
 - turn on GitHub Actions (it is off on a fork) and add the secrets its CI uses;
 - give the coder and the reviewer accounts the Write role;
@@ -257,3 +256,13 @@ When the dry runs look right, set `dry_run: false` in `agentsatwork.yaml`, resta
 (`sudo systemctl restart agentsatwork`), and open another issue. The job pushes, opens a pull
 request, waits for your approval before the first push, and with `auto_merge: true` in the issue's
 block merges once it is approved and green.
+
+## Your own repositories
+
+When you are comfortable with how the pipeline works in the playground, move on to the
+repositories you mean it for. `repos` in `agentsatwork.yaml` is the list of repositories it works
+in: replace the playground with them, or add them beside it. Each needs what the playground
+needed: its own committed `.agentsatwork.yml`, the coder and the reviewer with the Write role,
+GitHub Actions with a ruleset requiring its checks, "Allow auto-merge", and the `auto-merge` label.
+Run `agentsatwork doctor` to check them, then restart the service
+(`sudo systemctl restart agentsatwork`).

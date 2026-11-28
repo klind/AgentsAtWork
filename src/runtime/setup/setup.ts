@@ -422,12 +422,15 @@ async function playground(draft: Draft, deps: Run): Promise<string> {
       [
         'The first jobs run in one GitHub repository of your choice, the playground. Any repository works, and while dry_run is on nothing is pushed or opened in it.',
         '',
-        "We recommend a copy of one of your own repositories: the agents work on code like yours, and the original is never touched. GitHub does not fork into the owner's own organization, and forking a private repository depends on the organization's policy, so a copy is often a new repository with the code pushed into it.",
+        "We recommend a copy of one of your own repositories: the agents work on code like yours, and the original is never touched. Once you are comfortable, switch to your real repositories, or add them beside it, in the repos list of the config.",
         '',
         'Later steps check that the coder and reviewer accounts can reach it and that its settings hold: GitHub Actions on (off on a fork) with the secrets its CI uses, a ruleset with required checks, and auto-merge.',
+        '',
+        'Type it as owner/name, the part of its address after github.com/: for https://github.com/acme/api, type acme/api.',
       ].join('\n'),
     );
-    const repo = await deps.ui.ask('The playground repository (owner/name)');
+    // Its address, pasted whole, is taken too.
+    const repo = (await deps.ui.ask('The playground repository (owner/name)')).replace(/^(https?:\/\/)?(www\.)?github\.com\//, '').replace(/(\.git)?\/?$/, '');
     if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(repo)) throw new SetupStop(`"${repo}" is not owner/name.`);
     draft.set(['repos'], [repo], true);
   }
