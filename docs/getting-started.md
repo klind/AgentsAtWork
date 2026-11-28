@@ -99,8 +99,9 @@ what each does.
 ## 3. The pack
 
 Setup asks which agent tool your team uses, from a numbered list of `claude-code`, `codex`, and
-`opencode` (type the number or the name), and then each role's model: the engineer, the reviewer, and the test-engineer. For Claude Code it suggests the
-example pack's own models, and Enter takes them. For Codex and OpenCode it suggests none, since
+`opencode` (type the number or the name), and then each role's model: the engineer, the reviewer,
+and the test-engineer. For Claude Code it suggests the example pack's own models, and Enter takes
+them. For Codex and OpenCode it suggests none, since
 which models work depends on your plan or provider; name them as the tool knows them (OpenCode's as
 `provider/model`), from the tool's own list of models.
 
@@ -143,8 +144,9 @@ them beside it ([below](#your-own-repositories)). In the playground:
 - turn on "Allow auto-merge" in the settings;
 - create the label `auto-merge` (`gh label create auto-merge --repo <owner/name>`).
 
-Setup asks for the playground's `owner/name` and checks each of these with `doctor`'s own checks, naming
-what is missing.
+Setup asks for the playground as `owner/name`, the part of its address after `github.com/`: for
+`https://github.com/acme/api`, type `acme/api` (the whole address is taken too). It checks each of
+the settings above with `doctor`'s own checks, naming what is missing.
 
 ## 6 and 7. The coder and the reviewer
 
@@ -152,19 +154,28 @@ The coder pushes the agents' commits and opens the pull requests. The reviewer a
 GitHub refuses an approval by a pull request's author, so it is a second account. Both are accounts
 of their own, with their own email, never a person's.
 
-For each, setup asks for the login and prints a link that opens GitHub's new fine-grained token page
-with the name, a year's expiry, the playground's owner, and the permissions filled in. Sign in to
-GitHub as that account, open the link, choose "Only select repositories" and the playground (the
-link cannot choose them), check the page, generate the token, and paste it into setup. It is not
-shown as you paste, and it goes into the secrets file.
+For each, setup asks for the account's GitHub username (as in `github.com/<username>`) and prints a
+link that opens GitHub's new fine-grained token page with the name, a year's expiry, the
+playground's owner, and the permissions filled in. Sign in to GitHub as that account (a private
+browser window keeps you signed in as yourself in the other), open the link, check that the
+resource owner is the playground's owner, choose "Only select repositories" and the playground (the
+link cannot choose them), check the permissions, and generate the token. Paste it into setup at
+its prompt and press Enter: each character shows as a star, the token itself is never shown, and
+it goes into the secrets file. Paste it only there, never at another question.
 
 - Coder: Contents, Pull requests, and Issues read and write; Actions, Checks, and Commit statuses
   read.
 - Reviewer: Pull requests read and write; Contents read.
 
-Setup checks that the token is of the right account and reaches the playground. In an organization
-that approves fine-grained tokens, the token waits until an owner approves it under the
-organization's Settings, Personal access tokens, Pending requests; run setup again after that.
+Setup checks that the token is of the right account and reaches the playground. Two failures are
+fixed on GitHub, not with a new token, so setup keeps the token, stops, and checks it again on the
+next run without asking:
+
+- the account may not push, or has no write access: give it the Write role on the playground
+  (Settings, Collaborators and teams). Being a member of the organization often gives only Read;
+- the token "reads only what anyone may read": in an organization that approves fine-grained
+  tokens, the token shows as Pending until an owner approves it under the organization's
+  Settings, Personal access tokens, Pending requests.
 
 ## 8. The repository config
 
@@ -172,8 +183,8 @@ The playground needs an `.agentsatwork.yml` on its default branch. When there is
 the playground, detects the stack, proposes the build and test commands for you to confirm, and
 writes the proposal to `proposed.agentsatwork.yml` beside the config. Read it, commit it to the
 default branch as `.agentsatwork.yml`, and run setup again. Setup writes nothing to GitHub. The
-proposal asks for a person's approval before each job's first push; [operations.md](operations.md#the-repository-config)
-explains every key.
+proposal asks for a person's approval before each job's first push;
+[operations.md](operations.md#the-repository-config) explains every key.
 
 ## 9. The playground's settings
 
@@ -184,9 +195,10 @@ Each failure names what to change; a person with admin rights on the playground 
 
 Every job runs on the agent logins of the person whose issue it is, so each person's own
 subscription pays for their jobs and what each spent shows on the dashboard's People page. Setup
-adds you with `agentsatwork people add`: your email, your GitHub login, and your login to each agent
-tool. For Claude Code, run this on your own machine, signed in to your own subscription, and paste
-the token it prints:
+adds you with `agentsatwork people add`: your email, your own GitHub username (the account you open
+issues with, never the coder's or the reviewer's), and your login to each agent tool. For Claude
+Code, run this on your own machine, signed in to your own subscription, and paste the token it
+prints:
 
 ```sh
 claude setup-token
@@ -219,11 +231,13 @@ The runtime's log is `journalctl -u agentsatwork`.
 
 ## The dashboard
 
-The dashboard listens on the server only. Reach it from your own machine through SSH, and open
-`http://127.0.0.1:5199/dashboard`:
+The dashboard listens on the server only. Reach it through an SSH tunnel: run this on your own
+machine, not on the server, with the user and the address you SSH to the server with (and
+`-i <key file>` if you use a key), then open `http://127.0.0.1:5199/dashboard`. It prints nothing
+and keeps running while the tunnel is open; Ctrl-C closes it.
 
 ```sh
-ssh -N -L 5199:127.0.0.1:5199 <you>@<server>
+ssh -N -L 5199:127.0.0.1:5199 <user>@<server address>
 ```
 
 To open it to the team, put it behind the company's own HTTPS reverse proxy (nginx, Caddy): the

@@ -29,8 +29,6 @@ export interface SetupDeps {
   user: string;
   /** That account's home folder, where the service file is written. */
   home: string;
-  /** This machine's name, for the SSH tunnel line. */
-  host: string;
   /** The version of Node running setup, as process.versions.node. */
   nodeVersion: string;
   /** The environment setup was started from, which the config's env lists pick from. */
@@ -677,8 +675,11 @@ async function service(config: Config, deps: Run): Promise<void> {
 function finish(config: Config, repo: string, deps: Run): void {
   const port = config.dashboard.port;
   deps.io.out('\n Everything is checked, and the runtime runs.\n\n');
-  deps.ui.explain('The dashboard listens on this machine only. Reach it from your own machine through SSH:');
-  deps.ui.say(`  ssh -N -L ${port}:127.0.0.1:${port} <you>@${deps.host}\n`);
+  deps.ui.explain(
+    `The dashboard listens on this server only. To open it, run this on your own machine, not here, with the user and the address you SSH to this server with (and -i <key file> if you use a key):`,
+  );
+  deps.ui.say(`  ssh -N -L ${port}:127.0.0.1:${port} <user>@<server address>\n`);
+  deps.ui.explain('It prints nothing and keeps running while the tunnel is open; Ctrl-C closes it.');
   deps.ui.explain(
     `and open http://127.0.0.1:${port}/dashboard there.\nThe first job: on GitHub, as yourself, open an issue in ${repo}, assigned to @${config.forge.coder}, in the shape docs/getting-started.md shows. It runs on your own agent logins${config.dryRun ? ', as a dry run: nothing is pushed while dry_run is true' : ''}.`,
   );

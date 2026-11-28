@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { homedir, hostname, userInfo } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
@@ -266,7 +266,6 @@ async function setup(values: Values, io: Io): Promise<number> {
       io: { out: io.out, ask: io.ask ?? askInTerminal, askHidden: io.askHidden ?? askHiddenInTerminal, runInTerminal: io.runInTerminal ?? runInTerminal },
       user: io.user ?? userInfo().username,
       home: homedir(),
-      host: hostname(),
       nodeVersion: process.versions.node,
       environment: io.env ?? process.env,
       executor,
