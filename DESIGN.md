@@ -1490,7 +1490,17 @@ alternative was to write the gap down and wait for container mode.
   costs. `agentsatwork telemetry show` prints exactly what would be sent, and the README states all
   of this. The collector is not part of v1; the flag and the record schema ship first so the promise
   is fixed before any data flows.
-- Structured logs to stdout. Under systemd, ready and stopping notifications.
+- Structured logs to stdout. Under systemd, ready and stopping notifications. Decided by Kristian
+  on 2026-11-28, after the trial showed the raw lines were hard to read: the logs are written by
+  pino, in pino's own shape (`level` as a number, `time` in milliseconds, `pid`, `hostname`,
+  `msg`), so log tools and pino-pretty read them as they are and the hostname tells several
+  runtimes apart; `agentsatwork logs` follows the service's journal and shows it with pino-pretty,
+  one readable line each (`--since`, `--no-follow`); setup's service step prints
+  `sudo usermod -aG systemd-journal <account>` beside the systemctl lines, so the runtime's account
+  may read its own log, and doctor checks it. The alternatives were our own small formatter, our
+  own field names (`at`, `level` as a word, `message`) configured in pino, and a pipe from
+  `journalctl` run by root. A logging library was never weighed when the project started; this is
+  that choice, made late.
 
 ## 11. The conversational front end
 

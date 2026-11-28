@@ -231,6 +231,33 @@ describe('doctor on the version of gh', () => {
   });
 });
 
+describe('doctor on reading the service\'s log', () => {
+  /** A machine with journalctl, where the account has the given uid and groups. */
+  const account = (uid: number, groups: string): DoctorDeps['executor'] => ({
+    ...hostExecutor,
+    run: (request, signal) => {
+      const shell = 'shell' in request.command ? request.command.shell : '';
+      const said = (stdout: string) => Promise.resolve({ exitCode: 0, ended: 'exited' as const, stdout, stderr: '', durationMs: 1 });
+      if (shell === 'command -v journalctl') return said('/usr/bin/journalctl\n');
+      if (shell === 'id -u') return said(`${uid}\n`);
+      if (shell === 'id -nG') return said(`${groups}\n`);
+      return hostExecutor.run(request, signal);
+    },
+  });
+  const logLine = async (uid: number, groups: string) => (await runDoctor(config(), deps({ executor: account(uid, groups) }))).find((line) => line.area === 'Log');
+
+  it('passes an account in systemd-journal, or root', async () => {
+    expect(await logLine(1001, 'agentsatwork systemd-journal')).toMatchObject({ passed: true });
+    expect(await logLine(0, 'root')).toMatchObject({ passed: true });
+  });
+
+  it('fails an account that may not read it, with the line for root', async () => {
+    const line = await logLine(1001, 'agentsatwork');
+    expect(line).toMatchObject({ passed: false });
+    expect(line!.remedy).toContain('sudo usermod -aG systemd-journal');
+  });
+});
+
 describe('doctor on a repository that runs its jobs in containers', () => {
   const withDocker = (answers: boolean): DoctorDeps['executor'] => ({
     ...hostExecutor,

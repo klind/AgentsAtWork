@@ -17,6 +17,7 @@ import { REPO_CONFIG_FILE, parseRepoConfig, type RepoConfig } from '../repo/repo
 import { migrationProvider } from '../store/migrations.js';
 import { NotifyError, createNotifier, type Notifier, type NotifierOptions } from '../notify/notify.js';
 import { fail, pass, type CheckLine } from './check.js';
+import { journalLine, mayReadJournal } from '../logs.js';
 import { GH_UPGRADE, ghVersionProblem } from '../gh-version.js';
 import { cloneProblem } from '../teampack/teampacks.js';
 
@@ -59,7 +60,7 @@ const CHECK_TIMEOUT_MS = 30_000;
 export async function runDoctor(config: Config, deps: DoctorDeps): Promise<CheckLine[]> {
   const lines: CheckLine[] = [];
 
-  lines.push(...runtimeRoot(config), await storage(config, deps), await notifications(config, deps));
+  lines.push(...runtimeRoot(config), await storage(config, deps), await notifications(config, deps), ...(await journal(config, deps)));
 
   const teampack = await teampackOf(config, deps, lines);
   if (teampack) lines.push(...(await samples(teampack, deps)));
@@ -303,6 +304,19 @@ async function notifications(config: Config, deps: DoctorDeps): Promise<CheckLin
     if (!(error instanceof NotifyError)) throw error;
     return fail(area, `the test notification was not accepted: ${error.message}`, `Check NOTIFY_WEBHOOK_URL in ${config.secretsFile}, and that notify.format in ${config.file} matches what the webhook expects.`);
   }
+}
+
+/**
+ * Whether the account doctor runs as may read the service's journal, so `agentsatwork logs` works
+ * (decided by Kristian on 2026-11-28). Only on a machine with systemd, where the service runs.
+ */
+async function journal(config: Config, deps: DoctorDeps): Promise<CheckLine[]> {
+  const run = (shell: string) => deps.executor.run({ command: { shell }, cwd: '/', env: { PATH: deps.environment.PATH ?? '' }, timeoutMs: 10_000 });
+  if ((await run('command -v journalctl')).exitCode !== 0) return [];
+  const uid = Number((await run('id -u')).stdout.trim());
+  const groups = (await run('id -nG')).stdout.split(/\s+/).filter(Boolean);
+  if (mayReadJournal(uid, groups)) return [pass('Log', 'this account may read the service\'s log: agentsatwork logs shows it')];
+  return [fail('Log', 'this account may not read the service\'s log, so agentsatwork logs cannot show it', `A person with root runs ${journalLine(config.runtimeUser)}, then you log in to ${config.runtimeUser} again.`)];
 }
 
 function runtimeRoot(config: Config): CheckLine[] {

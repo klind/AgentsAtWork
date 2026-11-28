@@ -20,6 +20,7 @@ import { REPO_CONFIG_FILE } from '../repo/repo-config.js';
 import { ProposalError, proposeRepoConfig } from './repo-config.js';
 import { Screen, type ScreenOptions } from './screen.js';
 import { GH_UPGRADE, ghVersionProblem } from '../gh-version.js';
+import { UNIT, journalLine } from '../logs.js';
 
 /** Setup stops here. The message says what to do; running setup again picks up at this step. */
 export class SetupStop extends Error {}
@@ -625,7 +626,6 @@ async function doctor(config: Config, deps: Run): Promise<void> {
   ok(deps, 'doctor', `all ${lines.length} checks passed`);
 }
 
-const UNIT = 'agentsatwork';
 
 /** The systemd unit (decision 10): a system unit, run as the runtime's account. */
 export function unitFile(config: Config, deps: Pick<SetupDeps, 'command' | 'environment' | 'home'>): string {
@@ -676,10 +676,10 @@ async function service(config: Config, deps: Run): Promise<void> {
       [
         'Your setup is almost complete. One last thing: the runtime runs as a service, so it starts when the server starts and starts again if it stops.',
         '',
-        `Setup wrote the service file to ${unit}. Installing it needs root, which this account does not have on purpose. A user with root access (root, or an account that may use sudo) runs the following commands in another terminal, for example a second SSH session to this server:`,
+        `Setup wrote the service file to ${unit}. Installing it needs root, which this account does not have on purpose. A user with root access (root, or an account that may use sudo) runs the following commands in another terminal, for example a second SSH session to this server. The last one lets ${config.runtimeUser} read the service's log, and nothing more, so agentsatwork logs works from its next login:`,
       ].join('\n'),
     );
-    deps.ui.say([`  sudo cp ${unit} /etc/systemd/system/${UNIT}.service`, '  sudo systemctl daemon-reload', `  sudo systemctl enable --now ${UNIT}`, ''].join('\n'));
+    deps.ui.say([`  sudo cp ${unit} /etc/systemd/system/${UNIT}.service`, '  sudo systemctl daemon-reload', `  sudo systemctl enable --now ${UNIT}`, `  ${journalLine(config.runtimeUser)}`, ''].join('\n'));
     await deps.io.ask('   Press Enter here once they have run, and setup checks that the service runs. ');
     if (!(await active())) throw new SetupStop(`The service does not run. Its log says why: journalctl -u ${UNIT} -n 50\nRun setup again once it runs.`);
   }
@@ -696,6 +696,7 @@ function finish(config: Config, repo: string, deps: Run): void {
   );
   deps.ui.say(`  ssh -N -L ${port}:127.0.0.1:${port} <user>@<server address>\n`);
   deps.ui.explain('It prints nothing and keeps running while the tunnel is open; Ctrl-C closes it.');
+  deps.ui.explain('To follow the runtime\'s log on this server, readably, run agentsatwork logs (Ctrl-C stops it).');
   deps.ui.explain(
     `and open http://127.0.0.1:${port}/dashboard there.\nThe first job: on GitHub, as yourself, open an issue in ${repo}, assigned to @${config.forge.coder}, in the shape docs/getting-started.md shows. It runs on your own agent logins${config.dryRun ? ', as a dry run: nothing is pushed while dry_run is true' : ''}.`,
   );

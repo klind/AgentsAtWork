@@ -158,6 +158,8 @@ describe('agentsatwork setup', () => {
     expect(printed).toContain('  Contents: Read and write\n     Pull requests: Read and write\n     Issues: Read and write\n     Actions: Read-only\n     Checks: Read-only\n     Commit statuses: Read-only');
     expect(printed).toContain('  Contents: Read-only\n     Pull requests: Read and write\n');
     expect(printed).toContain('sudo systemctl enable --now agentsatwork');
+    expect(printed).toMatch(/ {2}sudo usermod -aG systemd-journal \S+\n/);
+    expect(printed).toContain('run agentsatwork logs');
     expect(printed).toContain('ssh -N -L 5199:127.0.0.1:5199 <user>@<server address>');
     expect(printed).toContain('assigned to @coder-bot');
     expect(printed).toContain('   GitHub username of the coder account, as in github.com/<username>: ');

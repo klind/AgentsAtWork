@@ -174,6 +174,7 @@ anything. Rulesets on a private repository need a paid plan.
 ```sh
 agentsatwork doctor     # check everything; changes nothing; exit 0 when all pass
 agentsatwork start      # run in the foreground until SIGINT or SIGTERM
+agentsatwork logs       # follow the service's log, readably; Ctrl-C stops it
 ```
 
 `start` logs every setting in use (never a secret), opens the database and applies its migrations,
@@ -564,3 +565,12 @@ refused, every transition, effect, and failure. Every ten minutes a line `calls 
 says, per account, how many calls the poller, intake, and each kind of effect made, and what is
 left of GitHub's `core` and `graphql` limits. The ledger in the database holds the same for each
 job, and is what `GET /jobs/<id>` returns.
+
+The lines are written by [pino](https://getpino.io), one JSON object each in pino's own shape:
+`level` as a number (30 info, 50 error), `time` in milliseconds, `pid`, `hostname`, `msg`, and the
+line's own fields. Log tools that know pino read them as they are. Under systemd they land in the
+journal, and `agentsatwork logs` shows them readably with pino-pretty: the last 50 lines and then
+new ones as they come, or from `--since <time>` (any time `journalctl --since` takes, such as
+"1 hour ago"), and with `--no-follow` it prints and ends. Reading the journal takes root or the
+`systemd-journal` group; setup's service step prints the `usermod` line that adds the runtime's
+account, and `doctor` checks it.

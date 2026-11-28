@@ -241,10 +241,22 @@ terminal, for example a second SSH session to the server, while setup waits:
 sudo cp ~agentsatwork/agentsatwork.service /etc/systemd/system/agentsatwork.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now agentsatwork
+sudo usermod -aG systemd-journal agentsatwork
 ```
 
-Then press Enter in setup. Setup checks that the service runs and the dashboard answers.
-The runtime's log is `journalctl -u agentsatwork`.
+The last line lets the runtime's account read the service's log, and nothing more. Then press
+Enter in setup. Setup checks that the service runs and the dashboard answers.
+
+To follow the runtime's log readably, run this as the runtime's account (from its next login after
+the `usermod` line); Ctrl-C stops it:
+
+```sh
+agentsatwork logs
+```
+
+It shows the last 50 lines and follows new ones. `--since "1 hour ago"` starts from a time instead,
+and `--no-follow` prints and ends. The log itself is pino's JSON, one object per line, which log
+tools read as it is: `journalctl -u agentsatwork` shows it raw.
 
 ## The dashboard
 

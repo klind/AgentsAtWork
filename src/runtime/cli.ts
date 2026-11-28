@@ -22,6 +22,7 @@ import { render } from './doctor/check.js';
 import { hostExecutor } from './executor/host.js';
 import { ListedEnvError } from './executor/listed-env.js';
 import { stdoutLogger, type Logger } from './log.js';
+import { journalLine, mayReadJournal, showLogs } from './logs.js';
 import { TeampackNotFoundError, loadTeampack } from './teampack/teampack.js';
 import { PeopleError, addPerson } from './people/add.js';
 import { runInTerminal } from '../adapters/harness/interactive.js';
@@ -53,6 +54,7 @@ Commands:
   setup             Walk through setting up this server, step by step; run it again at any time
   start             Run the runtime in the foreground until it is interrupted
   doctor            Check the setup and say what is wrong and how to fix it; changes nothing
+  logs              Follow the runtime's log, readably      [--since <time>] [--no-follow]
   people add <email>
                     Add a person whose issues become jobs, or renew their agent logins
   submit <file>     Check a spec and file it as an issue assigned to the pipeline, with your own gh login
@@ -102,7 +104,7 @@ export interface Io {
   setup?: Partial<SetupDeps>;
 }
 
-const COMMANDS = ['setup', 'start', 'doctor', 'people', 'submit', 'shims', ...CONVERSATIONS] as const;
+const COMMANDS = ['setup', 'start', 'doctor', 'logs', 'people', 'submit', 'shims', ...CONVERSATIONS] as const;
 
 /** Run one command and return the process exit code: 0 done, 1 could not start or a check failed, 2 wrong usage. */
 export async function main(argv: string[], io: Io): Promise<number> {
@@ -121,6 +123,8 @@ export async function main(argv: string[], io: Io): Promise<number> {
         'repo-dir': { type: 'string' },
         out: { type: 'string' },
         idea: { type: 'string' },
+        since: { type: 'string' },
+        'no-follow': { type: 'boolean' },
         help: { type: 'boolean' },
         version: { type: 'boolean' },
       },
@@ -170,6 +174,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
   }
 
   if (command === 'setup') return setup(values, io);
+  if (command === 'logs') return logs(values, io);
 
   try {
     if (command === 'submit') {
@@ -249,12 +254,42 @@ export async function main(argv: string[], io: Io): Promise<number> {
   }
 }
 
-type Values = Partial<Record<'config' | 'harness' | 'prd' | 'trd' | 'repo' | 'repo-dir' | 'out' | 'idea', string>>;
+type Values = Partial<Record<'config' | 'harness' | 'prd' | 'trd' | 'repo' | 'repo-dir' | 'out' | 'idea' | 'since', string>> & { 'no-follow'?: boolean };
 
 /**
  * `agentsatwork setup` (DESIGN.md section 13): the config is the one `start` would read, and need
  * not exist yet. A step that cannot go on ends the command with 1 and says what to do.
  */
+/**
+ * `agentsatwork logs`: the service's journal, readable. It needs no config: the service's name is
+ * fixed. Reading the journal takes root or the systemd-journal group, which setup's service step
+ * gives the runtime's account (decided by Kristian on 2026-11-28).
+ */
+async function logs(values: Values, io: Io): Promise<number> {
+  const account = io.user ?? userInfo().username;
+  const run = (shell: string) => (io.executor ?? hostExecutor).run({ command: { shell }, cwd: '/', env: { PATH: process.env.PATH ?? '' }, timeoutMs: 10_000 });
+  if ((await run('command -v journalctl')).exitCode !== 0) {
+    io.err('journalctl was not found. The runtime logs to the systemd journal, so this command runs on the server that runs the service.\n');
+    return 1;
+  }
+  const groups = (await run('id -nG')).stdout.split(/\s+/).filter(Boolean);
+  if (!mayReadJournal(process.getuid?.() ?? -1, groups)) {
+    io.err(`${account} may not read the service's log. A person with root runs this, then you log in to ${account} again:\n\n  ${journalLine(account)}\n\n`);
+    return 1;
+  }
+  try {
+    return await showLogs(
+      { ...(values.since === undefined ? {} : { since: values.since }), follow: values['no-follow'] !== true, colorize: process.stdout.hasColors?.() ?? false },
+      io.out,
+      io.signal,
+    );
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    io.err('journalctl was not found. The runtime logs to the systemd journal, so this command runs on the server that runs the service.\n');
+    return 1;
+  }
+}
+
 async function setup(values: Values, io: Io): Promise<number> {
   const file = values.config === undefined ? resolve(io.cwd, 'agentsatwork.yaml') : resolveFrom(io.cwd, values.config);
   const executor = io.executor ?? hostExecutor;
