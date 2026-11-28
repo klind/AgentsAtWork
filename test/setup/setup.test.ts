@@ -161,6 +161,8 @@ describe('agentsatwork setup', () => {
     expect(printed).toContain('sudo systemctl enable --now agentsatwork');
     expect(printed).toContain('ssh -N -L 5199:127.0.0.1:5199 <you>@server1');
     expect(printed).toContain('assigned to @coder-bot');
+    expect(printed).toContain('   GitHub username of the coder account, as in github.com/<username>: ');
+    expect(printed).toContain('\n   The GitHub username of dana@acme.example: the account they open issues with, as in github.com/<username>.\n   GitHub username of dana@acme.example: ');
     const unit = readFileSync(join(dir, 'home', 'agentsatwork.service'), 'utf8');
     expect(unit).toContain('User=agentsatwork\n');
     expect(unit).toContain(`ExecStart=/usr/bin/node /opt/agentsatwork/dist/runtime/cli.js start --config ${file()}\n`);

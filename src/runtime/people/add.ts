@@ -73,9 +73,10 @@ export async function addPerson(email: string, config: Config, deps: AddDeps): P
   io.out(`${person.email} can open issues assigned to @${config.forge.coder}; their jobs run on their own logins.\n`);
 }
 
-/** Ask for the person's GitHub login, which their issues name as the author. */
+/** Ask for the person's GitHub username, which their issues name as the author. */
 async function githubLogin(email: string, config: Config, io: AddIo): Promise<string> {
-  const login = (await io.ask(`GitHub login of ${email} (the account that opens their issues): `)).trim().replace(/^@/, '');
+  io.out(`\n   The GitHub username of ${email}: the account they open issues with, as in github.com/<username>.\n`);
+  const login = (await io.ask(`   GitHub username of ${email}: `)).trim().replace(/^@/, '').replace(/^(https?:\/\/)?(www\.)?github\.com\//, '').replace(/\/$/, '');
   if (!/^[A-Za-z0-9](?:-?[A-Za-z0-9])*$/.test(login) || login.length > 39) throw new PeopleError(`"${login}" is not the name of a GitHub account.`);
   if ([config.forge.coder, config.forge.reviewer].some((account) => account.toLowerCase() === login.toLowerCase())) {
     throw new PeopleError(`${login} is one of the pipeline's own accounts. A person opens issues with their own GitHub login.`);

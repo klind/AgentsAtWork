@@ -466,7 +466,7 @@ async function githubAccount(who: 'coder' | 'reviewer', draft: Draft, repo: stri
         ? `The coder account pushes the agents' commits and opens the pull requests. It is a GitHub account of its own, with its own email, never a person's, and needs the Write role on ${repo}.`
         : `The reviewer account approves the pull requests. GitHub refuses an approval by a pull request's author, so it is a second account of its own, with its own email, and needs the Write role on ${repo} so its approval counts.`,
     );
-    login = (await deps.ui.ask(`GitHub login of the ${who} account`)).replace(/^@/, '');
+    login = (await deps.ui.ask(`GitHub username of the ${who} account, as in github.com/<username>`)).replace(/^@/, '');
     if (!/^[A-Za-z0-9](?:-?[A-Za-z0-9])*$/.test(login) || login.length > 39) throw new SetupStop(`"${login}" is not the name of a GitHub account.`);
     if (who === 'reviewer' && login.toLowerCase() === draft.text('forge', 'coder')?.toLowerCase()) throw new SetupStop('The reviewer must be another account than the coder: GitHub refuses an approval by the pull request\'s author.');
     if (draft.get('forge', 'kind') === undefined) draft.set(['forge', 'kind'], 'github');
