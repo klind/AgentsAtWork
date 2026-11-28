@@ -61,9 +61,20 @@ npm config set prefix ~/.local && npm link && cd ..
 ```
 
 The account cannot write the system's npm folder, so `npm link` puts the command in `~/.local/bin`.
-That folder is on the `PATH` from the next login, so leave the account with `exit`, switch to it
-again with `sudo -iu agentsatwork` (on its own line, as before), and start setup from the folder
-where the runtime's config should live (the home folder is fine):
+That folder is on the `PATH` only from the next login, so `agentsatwork` is not found yet. Leave
+the account:
+
+```sh
+exit
+```
+
+Switch to it again, on its own line as before:
+
+```sh
+sudo -iu agentsatwork
+```
+
+Then start setup from the folder where the runtime's config should live (the home folder is fine):
 
 ```sh
 agentsatwork setup
@@ -87,8 +98,8 @@ what each does.
 
 ## 3. The pack
 
-Setup asks which agent tool your team uses, `claude-code`, `codex`, or `opencode`, and then each
-role's model: the engineer, the reviewer, and the test-engineer. For Claude Code it suggests the
+Setup asks which agent tool your team uses, from a numbered list of `claude-code`, `codex`, and
+`opencode` (type the number or the name), and then each role's model: the engineer, the reviewer, and the test-engineer. For Claude Code it suggests the
 example pack's own models, and Enter takes them. For Codex and OpenCode it suggests none, since
 which models work depends on your plan or provider; name them as the tool knows them (OpenCode's as
 `provider/model`), from the tool's own list of models.

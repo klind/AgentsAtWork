@@ -85,7 +85,7 @@ const deps = (changes: Partial<SetupDeps> = {}): SetupDeps => ({
     out: (text) => (printed += text),
     ask: async (question) => {
       printed += question;
-      if (question.startsWith('Press Enter once they ran')) active = true;
+      if (question.trimStart().startsWith('Press Enter once they ran')) active = true;
       return answers.shift() ?? '';
     },
     askHidden: async (question) => {
@@ -167,7 +167,7 @@ describe('agentsatwork setup', () => {
     hidden = [];
     await setup();
     expect(printed).not.toContain('?');
-    expect(printed.match(/^ok {4}/gm)).toHaveLength(13);
+    expect(printed.match(/^ ✓ /gm)).toHaveLength(13);
   });
 
   it('asks for the account name first, and on another account prints the lines to make it and switch, writing nothing', async () => {
@@ -226,9 +226,10 @@ describe('agentsatwork setup', () => {
     // The account, a tool that is not one, then codex, and each role's model, the first asked twice.
     answers = ['', 'cursor', 'codex', '', 'codex-big', 'codex-small', 'codex-big'];
     await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
+    expect(printed).toContain('   1) claude-code  (suggested)\n     2) codex\n');
     expect(printed).toContain('"cursor" is not one of claude-code, codex.');
-    expect(printed).toContain("codex's models: https://learn.chatgpt.com/docs/models");
-    expect(printed).toContain('Model for the engineer: ');
+    expect(printed).toMatch(/codex's models:\n {3,}https:\/\/learn\.chatgpt\.com\/docs\/models\n/);
+    expect(printed).toContain('   Model for the engineer: ');
     expect(printed).not.toContain('Model for the engineer [');
     const pack = loadPack(join(dir, 'pack'));
     expect(Object.fromEntries(Object.entries(pack.roles).map(([name, role]) => [name, `${role.harness} ${role.model}`]))).toEqual({
@@ -238,7 +239,7 @@ describe('agentsatwork setup', () => {
     });
     // The pack's comments are kept, and the next run, with the pack named, asks nothing about it.
     expect(readFileSync(join(dir, 'pack', 'pack.yaml'), 'utf8')).toContain('# The example company pack.');
-    expect(printed).toContain('ok    agent tool: codex: codex 1.0.0');
+    expect(printed).toContain(' ✓ agent tool        codex: codex 1.0.0\n');
     printed = '';
     await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
     expect(printed).not.toContain('Which agent tool');
@@ -257,7 +258,7 @@ describe('agentsatwork setup', () => {
     answers = [];
     await expect(setup()).rejects.toBeInstanceOf(SetupStop);
     expect(printed).not.toContain('Which agent tool');
-    expect(printed).toContain('ok    pack: example version 1, 3 roles');
+    expect(printed).toContain(' ✓ pack              example version 1, 3 roles\n');
   });
 
   it('names every missing program in one stop, the agent tool among them', async () => {
@@ -265,7 +266,7 @@ describe('agentsatwork setup', () => {
     const bare = { ...executor, run: (request: Parameters<Executor['run']>[0], signal?: AbortSignal) => ('shell' in request.command && request.command.shell === 'command -v gh' ? Promise.resolve(result(1)) : executor.run(request, signal)) };
     const stop = setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } });
     await expect(stop).rejects.toThrow('Node 22.22.1 is too old');
-    expect(printed).not.toContain('ok    programs');
+    expect(printed).not.toContain(' ✓ programs');
     await expect(setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } })).rejects.toThrow(
       /gh is not installed[\s\S]*claude-code: the claude-code program is not on the PATH[\s\S]*The engineer, reviewer, test-engineer roles use it[\s\S]*Run setup again once they are installed\./,
     );

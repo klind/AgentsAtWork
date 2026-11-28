@@ -13,6 +13,7 @@ import { wrongAccount } from './config/runtime-user.js';
 import { ConfigError } from './config/reader.js';
 import { githubForge } from '../adapters/forge/github/github.js';
 import { ForgeError } from '../adapters/forge/forge.js';
+import { stopText } from './setup/screen.js';
 import { SetupStop, runSetup, type SetupDeps } from './setup/setup.js';
 import { HARNESSES } from '../adapters/harness/harnesses.js';
 import { STACKS } from '../adapters/stack/stacks.js';
@@ -257,8 +258,11 @@ type Values = Partial<Record<'config' | 'harness' | 'prd' | 'trd' | 'repo' | 're
 async function setup(values: Values, io: Io): Promise<number> {
   const file = values.config === undefined ? resolve(io.cwd, 'agentsatwork.yaml') : resolveFrom(io.cwd, values.config);
   const executor = io.executor ?? hostExecutor;
+  // Drawn for this terminal: wrapped at its width, in colour unless NO_COLOR or not a terminal.
+  const screen = { ...(process.stdout.columns ? { width: process.stdout.columns } : {}), color: process.stdout.hasColors?.() === true };
   try {
     await runSetup(file, {
+      screen,
       io: { out: io.out, ask: io.ask ?? askInTerminal, askHidden: io.askHidden ?? askHiddenInTerminal, runInTerminal: io.runInTerminal ?? runInTerminal },
       user: io.user ?? userInfo().username,
       home: homedir(),
@@ -277,7 +281,7 @@ async function setup(values: Values, io: Io): Promise<number> {
     return 0;
   } catch (error) {
     if (error instanceof SetupStop || error instanceof ForgeError) {
-      io.err(`\n${error instanceof ForgeError ? `GitHub did not answer as expected: ${error.message}` : error.message}\n`);
+      io.err(stopText(error instanceof ForgeError ? `GitHub did not answer as expected: ${error.message}` : error.message, io.setup?.screen ?? screen));
       return 1;
     }
     throw error;
@@ -394,12 +398,26 @@ async function askHiddenInTerminal(question: string): Promise<string> {
   }
 }
 
-/** One line typed in the terminal. */
+/**
+ * One line typed in the terminal. Ctrl-C ends the command as the terminal's own interrupt does;
+ * the input ending (Ctrl-D) before an answer ends it with a line saying so.
+ */
 async function askInTerminal(question: string): Promise<string> {
-  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  // Not as a terminal: the terminal's own line editing is enough, and readline's redrawing of the
+  // prompt (it clears from the prompt's line down) erased the end of wrapped text above it.
+  const terminal = createInterface({ input: process.stdin, output: process.stdout, terminal: false });
+  let answered = false;
+  terminal.once('close', () => {
+    if (answered) return;
+    process.stdout.write('\nThe input ended before an answer. Run the command again to go on.\n');
+    process.exit(1);
+  });
   try {
-    return await terminal.question(question);
+    const answer = await terminal.question(question);
+    answered = true;
+    return answer;
   } finally {
+    answered = true;
     terminal.close();
   }
 }
