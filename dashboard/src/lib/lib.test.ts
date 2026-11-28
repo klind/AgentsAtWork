@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './api';
 import { splitDiff } from './diff';
 import { checkSaid, describedSaid, lastExplanation, timeline, workSaid } from './ledger';
+import { progressOf, stagesOf } from './stages';
 import { isWorking, stateName, stateTone } from './states';
 
 /** What the dashboard reads out of the runtime's answers, ported from the pages it embedded before (2026-11-28). */
@@ -84,5 +85,29 @@ describe('a state as the dashboard shows it', () => {
     expect(['NeedsHuman', 'AwaitingApproval', 'Merged', 'Cancelled'].map((state) => isWorking(state))).toEqual([false, false, false, false]);
     // A dry run ends waiting on CI for a pull request that was never opened.
     expect(isWorking('AwaitingCi', true)).toBe(false);
+  });
+});
+
+describe('the stage bar', () => {
+  const labels = (approvalRequired: boolean) => stagesOf({ approvalRequired }).map((stage) => stage.label);
+
+  it('has the Approval stage only when the job asks for approval', () => {
+    expect(labels(true)).toContain('Approval');
+    expect(labels(false)).not.toContain('Approval');
+  });
+
+  it('places a working job at the stage of its state, a loop within one stage', () => {
+    const at = (state: string) => labels(true)[progressOf({ state, approvalRequired: true }, []).at];
+    expect(at('Implementing')).toBe('Implement');
+    expect(at('Fixing')).toBe('Review');
+    expect(at('FixingCi')).toBe('CI and review');
+    expect(progressOf({ state: 'Merged', approvalRequired: false }, [])).toEqual({ at: labels(false).length - 1, how: 'done' });
+  });
+
+  it('places a parked or cancelled job at the stage it left, read from the ledger', () => {
+    const ledger = [entry('Transition', { from: 'Implementing', to: 'Reviewing' }), entry('Transition', { from: 'Reviewing', to: 'NeedsHuman' })];
+    const parked = progressOf({ state: 'NeedsHuman', approvalRequired: false }, ledger);
+    expect([labels(false)[parked.at], parked.how]).toEqual(['Review', 'parked']);
+    expect(progressOf({ state: 'Cancelled', approvalRequired: false }, [entry('Transition', { from: 'AwaitingCi', to: 'Cancelled' })]).how).toBe('cancelled');
   });
 });

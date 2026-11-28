@@ -366,10 +366,16 @@ those the engineer declined for a reason the reviewer accepted. Each has:
   `approval: not_required`. Nothing is filed in dry run.
 - **Dismiss**, for a finding not worth a job, and **Bring back** to undo it.
 
+Under the job's heading, a stage bar shows the stages the job goes through as dots on a line
+(Received, Worktree, Implement, Build, Review, Tests, Approval when the job asks for it, Pull
+request, CI and review, Merge, Merged), blue up to the stage it is at. That dot is ringed while the
+job works there, red when it waits there for a person, and gray when it was cancelled there.
+
 Below that are the job's cost, turns, running time, and last change, and then the ledger in three
 tabs:
 
-- **Timeline**: each state change, with the work it did folded under it (sessions, builds, review
+- **Timeline**: each state change, with the work it did folded under it, oldest first or newest
+  first as you choose with the switch at its top (sessions, builds, review
   rounds, pushes, and the checks after a merge with links to their CI jobs and issues). A session
   row opens its transcript, a review row its round. Parks and failures are always shown open, with
   the reason.

@@ -9,6 +9,7 @@ import { Timeline } from '@/components/job/timeline';
 import { JobActions } from '@/components/job-actions';
 import { Notice } from '@/components/notice';
 import { IssueLink } from '@/components/issue-link';
+import { StageBar } from '@/components/job/stage-bar';
 import { FactBadge, StateBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -116,6 +117,10 @@ export function JobPage() {
           </div>
           <JobActions job={job} size="default" done={(answer, label) => done(answer === null ? null : `${label} ${job.name}: ${answer}`)} />
         </div>
+
+        <Card className="px-4 py-4 md:px-6">
+          <StageBar job={job} ledger={data.ledger} />
+        </Card>
 
         {job.reason && !explanation && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
         {job.dryRunEnded && !job.reason && <Notice tone="warn">{DRY_RUN_ENDED}</Notice>}
