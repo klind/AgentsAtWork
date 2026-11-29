@@ -1,4 +1,8 @@
-# AgentsAtWork
+<h1 align="center">AgentsAtWork</h1>
+
+<h2 align="center">A better software factory.</h2>
+
+<p align="center"><b>Agents write the code. Plain code decides everything else.</b></p>
 
 AgentsAtWork is a software factory you run yourself. You hand it a spec, a Markdown file or an
 issue, and it drives coding agents through a fixed pipeline until there is a reviewed, green pull
@@ -47,8 +51,10 @@ keeps all its work and can be resumed from the dashboard.
 - git, and the GitHub CLI `gh`.
 - At least one agent tool installed: `claude`, `codex`, or `opencode`. Each job runs on the
   subscription of the person whose issue it is, installed with `agentsatwork people add <email>`.
-- Two GitHub accounts, a coder and a reviewer, each with a fine-grained token for the target
-  repositories. The author of a pull request cannot approve it, so one account is not enough.
+- Two GitHub accounts, a coder and a reviewer, each with a token for the target repositories. The
+  author of a pull request cannot approve it, so one account is not enough. A fine-grained token
+  is the narrowest; GitHub offers no fine-grained token for a repository owned by another personal
+  account, where a classic token with the `repo` scope is the way.
 - The toolchain of each target repository on the machine, or Docker with an image that holds it.
 
 ## Install
@@ -138,8 +144,11 @@ still spends money on agent sessions. Set `dry_run: false` when you trust the se
 
 | Command | What it does |
 |---|---|
+| `setup` | Walk through setting up a Linux server, step by step; run it again at any time |
 | `start` | Run the runtime in the foreground until it is interrupted |
 | `doctor` | Check the setup and say what is wrong and how to fix it; changes nothing. `--notify` also posts a test notification |
+| `logs` | Follow the runtime's log, readably. `--since <time>` and `--no-follow` |
+| `people add <email>` | Add a person whose issues become jobs, or renew their agent logins |
 | `submit <file>` | Check a spec and file it as an issue assigned to the pipeline, with your own `gh` login |
 | `draft` | Turn an idea into a PRD, in your own agent tool |
 | `interview` | Interview for a TRD, validate it against the PRD, and offer to submit it |
@@ -159,7 +168,8 @@ runtime. The runtime keeps credentials away from agents: a session never sees th
 or the secrets file, gets no gh or git login, and every push, pull request, and merge is done by the
 runtime itself. Each agent tool is given a deny list: no `git push`, no `gh`, no `curl`, `wget`,
 `ssh`, or `scp`, no web access, no reading of SSH keys or credential files, and a read-only role may
-not change files.
+not change files. The one exception to web access is the read-only session that explains a parked
+job, which may search and fetch the web to confirm an outside cause such as an outage.
 
 A deny list blocks only what someone thought of. An agent in host mode can still run any other
 program, read any file your user can read that is not on the list, and reach the network through a
@@ -194,7 +204,7 @@ npm test                 # every test, on SQLite
 npm run test:postgres    # the store, effect, intake, and poller tests on Postgres (PGlite, no server)
 ```
 
-CI runs all four steps on every push and pull request.
+CI runs all three, plus `npm run build`, on every push and pull request.
 
 ## License
 

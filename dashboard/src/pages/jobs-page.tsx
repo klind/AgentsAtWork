@@ -134,7 +134,7 @@ export function JobsPage() {
               {data && jobs.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
-                    No jobs yet. Assign an issue to the coder, or put a spec in the inbox.
+                    No jobs yet. Assign an issue to the coder, or file a spec with agentsatwork submit.
                   </TableCell>
                 </TableRow>
               )}
