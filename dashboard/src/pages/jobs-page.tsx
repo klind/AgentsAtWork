@@ -9,7 +9,7 @@ import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { usePoll } from '@/hooks/use-poll';
 import type { JobList, ListedJob } from '@/lib/api';
-import { ago, clock, money, plural, time } from '@/lib/format';
+import { clock, money, plural, time, took, webUrl } from '@/lib/format';
 import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
 import { cn } from 'cn';
 
@@ -19,6 +19,25 @@ function why(job: ListedJob): string | null {
   if (job.dryRunEnded) return DRY_RUN_ENDED;
   const undecided = job.undecidedFindings;
   return undecided > 0 ? `${plural(undecided, 'unfixed finding', 'unfixed findings')} to file or dismiss` : null;
+}
+
+/** "#12 open", linked to the pull request on GitHub; nothing before one is opened. */
+function PullRequestLink({ pullRequest }: { pullRequest: ListedJob['pullRequest'] }) {
+  if (pullRequest === null) return null;
+  const url = webUrl(pullRequest.url);
+  const number = `#${pullRequest.number}`;
+  return (
+    <span className="whitespace-nowrap">
+      {url === null ? (
+        number
+      ) : (
+        <a href={url} target="_blank" rel="noreferrer" className="font-medium text-link hover:underline">
+          {number}
+        </a>
+      )}
+      <span className="text-muted-foreground"> {pullRequest.state}</span>
+    </span>
+  );
 }
 
 /** The job list (DESIGN.md section 10), refreshed from `GET /jobs` every two seconds. */
@@ -64,11 +83,10 @@ export function JobsPage() {
               <TableRow>
                 <TableHead className="pl-6">Job</TableHead>
                 <TableHead>State</TableHead>
-                <TableHead>Repo</TableHead>
+                <TableHead>Pull request</TableHead>
                 <TableHead className="text-right">Cost</TableHead>
                 <TableHead className="text-right">Turns</TableHead>
-                <TableHead>Updated</TableHead>
-                <TableHead>Waiting on</TableHead>
+                <TableHead className="text-right">Duration</TableHead>
                 <TableHead className="pr-6" />
               </TableRow>
             </TableHeader>
@@ -81,20 +99,25 @@ export function JobsPage() {
                       {job.title ?? job.name}
                     </Link>
                     <div className="text-xs text-muted-foreground">
-                      <IssueLink job={job} /> · {job.flow}
+                      {job.repo} · <IssueLink job={job} /> · {job.flow}
                       {job.title !== null && <span className="font-mono"> · {job.name}</span>}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-w-80 whitespace-normal">
                     <StateBadge state={job.state} dryRunEnded={job.dryRunEnded} />
+                    {why(job) !== null && <div className="mt-1 text-xs text-muted-foreground">{why(job)}</div>}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{job.repo}</TableCell>
+                  <TableCell>
+                    <PullRequestLink pullRequest={job.pullRequest} />
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">{money(job.spend.costUsd)}</TableCell>
                   <TableCell className="text-right tabular-nums">{job.spend.turns}</TableCell>
-                  <TableCell className="text-muted-foreground" title={time(job.updatedAt)}>
-                    {ago(job.updatedAt)} ago
+                  <TableCell
+                    className="text-right whitespace-nowrap text-muted-foreground tabular-nums"
+                    title={`started ${time(job.createdAt)}${job.endedAt === null ? '' : `, ended ${time(job.endedAt)}`}`}
+                  >
+                    {took(job.createdAt, job.endedAt)}
                   </TableCell>
-                  <TableCell className="max-w-80 whitespace-normal text-muted-foreground">{why(job)}</TableCell>
                   <TableCell className="pr-6">
                     <div className="flex justify-end">
                       <JobActions
@@ -110,7 +133,7 @@ export function JobsPage() {
               ))}
               {data && jobs.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={8} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
                     No jobs yet. Assign an issue to the coder, or put a spec in the inbox.
                   </TableCell>
                 </TableRow>

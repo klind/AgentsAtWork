@@ -153,13 +153,14 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
       const spend = await store.spendByJob();
       // How many findings nobody fixed wait for a person's decision, per merged job (decided 2026-11-21).
       const undecided = await store.undecidedFindings();
-      const opened = await store.withPullRequest();
+      const pullRequests = await store.pullRequestLinks();
       const jobs = (await store.list()).map((job) => ({
         ...job,
         spend: spend.get(job.id) ?? NO_SPEND,
         undecidedFindings: undecided.get(job.id) ?? 0,
-        dryRunEnded: dryRunEnded(job, opened.has(job.id)),
+        dryRunEnded: dryRunEnded(job, pullRequests.has(job.id)),
         issueUrl: issueUrl(job),
+        pullRequest: pullRequests.get(job.id) ?? null,
       }));
       const waiting = (waits?.() ?? []).map((wait) => ({ account: wait.account, limit: wait.limit, until: wait.until.toISOString() }));
       return send(response, 200, { dryRun: config.dryRun, waiting, jobs });

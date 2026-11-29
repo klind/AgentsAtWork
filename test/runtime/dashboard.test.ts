@@ -208,6 +208,10 @@ describe('a job at the end of a dry run', () => {
       const issueUrl = (id: string) => (listed as unknown as { id: string; issueUrl: string | null }[]).find((job) => job.id === id)!.issueUrl;
       expect(issueUrl(dry.id)).toBe('https://github.com/acme/api/issues/41');
       expect(issueUrl(real.id)).toBeNull();
+      // And its pull request, once one was opened for real, for the list's pull request column.
+      const pullRequest = (id: string) => (listed as unknown as { id: string; pullRequest: unknown }[]).find((job) => job.id === id)!.pullRequest;
+      expect(pullRequest(dry.id)).toBeNull();
+      expect(pullRequest(real.id)).toEqual({ number: 7, url: 'https://github.com/acme/api/pull/7', state: 'open' });
       expect(await ended(dry.id)).toBe(true);
       expect(await ended(real.id)).toBe(false);
     } finally {

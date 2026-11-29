@@ -36,6 +36,8 @@ export interface Job {
 
 export interface ListedJob extends Job {
   undecidedFindings: number;
+  /** The job's pull request, once one was opened for real. */
+  pullRequest: { number: number; url: string; state: 'open' | 'merged' | 'closed' } | null;
 }
 
 export interface RateLimitWait {

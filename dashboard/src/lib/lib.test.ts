@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './api';
 import { splitDiff } from './diff';
+import { took } from './format';
 import { checkSaid, describedSaid, lastExplanation, timeline, workSaid } from './ledger';
 import { settingGroups } from './settings';
 import { progressOf, stagesOf } from './stages';
@@ -171,5 +172,21 @@ describe('the stage bar', () => {
     const parked = progressOf({ state: 'NeedsHuman', approvalRequired: false }, ledger);
     expect([labels(false)[parked.at], parked.how]).toEqual(['Review', 'parked']);
     expect(progressOf({ state: 'Cancelled', approvalRequired: false }, [entry('Transition', { from: 'AwaitingCi', to: 'Cancelled' })]).how).toBe('cancelled');
+  });
+});
+
+describe('took', () => {
+  const start = '2026-11-29T10:00:00Z';
+
+  it('writes how long a job ran in the two largest units that fit', () => {
+    expect(took(start, '2026-11-29T10:00:40Z')).toBe('40 s');
+    expect(took(start, '2026-11-29T10:12:00Z')).toBe('12 min');
+    expect(took(start, '2026-11-29T12:00:00Z')).toBe('2 h');
+    expect(took(start, '2026-11-29T12:05:00Z')).toBe('2 h 5 min');
+    expect(took(start, '2026-12-02T14:00:00Z')).toBe('3 d 4 h');
+  });
+
+  it('counts to now for a job that has not ended', () => {
+    expect(took(start, null, Date.parse('2026-11-29T10:30:00Z'))).toBe('30 min');
   });
 });

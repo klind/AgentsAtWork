@@ -31,6 +31,19 @@ export function ago(iso: string, now: number = Date.now()): string {
   return `${Math.round(seconds / 86400)} d`;
 }
 
+/** How long from one moment to another, or to now: "45 s", "12 min", "2 h 5 min", "3 d 4 h". */
+export function took(fromIso: string, toIso: string | null, now: number = Date.now()): string {
+  const end = toIso === null ? now : Date.parse(toIso);
+  const seconds = Math.max(0, Math.round((end - Date.parse(fromIso)) / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
+}
+
 /** A link only to an address on the web, never to anything a value could smuggle in. */
 export function webUrl(href: unknown): string | null {
   return typeof href === 'string' && /^https:\/\//.test(href) ? href : null;
