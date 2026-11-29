@@ -1,18 +1,9 @@
 import { useEffect } from 'react';
 import { PageHeader } from '@/components/app-shell';
 import { Notice } from '@/components/notice';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { SettingCards } from '@/components/setting-cards';
 import { usePoll } from '@/hooks/use-poll';
 import type { SettingsView } from '@/lib/api';
-import { settingGroups } from '@/lib/settings';
-
-/** A section's key as its heading: capitalized, underscores as spaces, as `Session env`. */
-function heading(name: string | null): string {
-  if (name === null) return 'General';
-  const words = name.replace(/_/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 /**
  * The Settings page (asked for by Kristian, 2026-11-29): every setting in the runtime config file,
@@ -41,51 +32,7 @@ export function SettingsPage() {
                 As written in <span className="font-mono text-foreground">{data.file}</span>. The runtime reads the file when it starts, so a change takes effect after a restart. Secrets live in the env file it names and are not shown.
               </p>
             </div>
-            {settingGroups(data.settings).map((group) => (
-              <Card key={group.name ?? ''} className="gap-2">
-                <CardHeader>
-                  <CardTitle className="text-primary">{heading(group.name)}</CardTitle>
-                  {group.name === null && <CardDescription>The settings at the top of the file</CardDescription>}
-                </CardHeader>
-                <CardContent>
-                  {group.table ? (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {group.table.columns.map((column) => (
-                            <TableHead key={column} className="font-mono text-xs">
-                              {column}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {group.table.rows.map((cells, index) => (
-                          <TableRow key={index}>
-                            {cells.map((cell, column) => (
-                              <TableCell key={column} className="font-mono text-xs">
-                                {cell}
-                              </TableCell>
-                            ))}
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  ) : (
-                  <Table>
-                    <TableBody>
-                      {group.rows.map((row) => (
-                        <TableRow key={row.key}>
-                          <TableCell className="w-1/3 align-top font-mono text-xs text-muted-foreground">{row.key}</TableCell>
-                          <TableCell className="font-mono text-xs break-all whitespace-normal">{row.value}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                  )}
-                </CardContent>
-              </Card>
-            ))}
+            <SettingCards settings={data.settings} />
           </>
         )}
       </div>

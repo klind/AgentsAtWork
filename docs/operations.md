@@ -400,6 +400,12 @@ is on disk, read only: the plain settings first, then one card per section (`for
 so a change shows on the page before it takes effect; restart the runtime to apply it. Secrets live
 in the env file the config names and are never shown. The page reads `GET /settings`.
 
+**TeamPack**, under Settings, shows the teampack folder the config names, as it is on disk: the
+settings in its `teampack.yaml` in the same cards (`roles` as a table, one row per role), then every
+file in the folder by subfolder (`agents/`, `prompts/`, `standards/`, and so on). A file opens
+beside the page with its text; one over 256 KB shows its size only. Hidden files and folders, such
+as `.git`, are left out. The page reads `GET /teampack`.
+
 The same actions are JSON endpoints, behind the same token:
 
 | Endpoint | What it does |

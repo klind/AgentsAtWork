@@ -195,6 +195,20 @@ export interface SettingsView {
   settings: Record<string, unknown>;
 }
 
+/** A file of the teampack: its path in the folder, its size, and its text when not too large. */
+export interface TeampackFile {
+  path: string;
+  bytes: number;
+  text: string | null;
+}
+
+/** The teampack folder as it is on disk: where it is, its teampack.yaml, and every file in it. */
+export interface TeampackView {
+  dir: string;
+  settings: Record<string, unknown>;
+  files: TeampackFile[];
+}
+
 /** A GET of the runtime's API. A refusal throws with the runtime's own words. */
 export async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path);

@@ -1,4 +1,4 @@
-import { Bot, ListTodo, Settings, Users } from 'lucide-react';
+import { Bot, ListTodo, Package, Settings, Users } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { ThemeToggle } from '@/components/theme';
 import {
@@ -20,6 +20,7 @@ const PAGES = [
   { to: '/', label: 'Jobs', icon: ListTodo, end: false },
   { to: '/people', label: 'People', icon: Users, end: true },
   { to: '/settings', label: 'Settings', icon: Settings, end: true },
+  { to: '/teampack', label: 'TeamPack', icon: Package, end: true },
 ];
 
 /** The frame of every page: the sidebar, and the page in an inset panel with its title bar. */

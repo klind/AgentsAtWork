@@ -132,6 +132,41 @@ describe('the settings page', () => {
   });
 });
 
+describe('the teampack page', () => {
+  it('reads teampack.yaml and every file in the folder, leaving out hidden ones and the text of a large file', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'agentsatwork-teampack-page-')));
+    writeFileSync(join(dir, 'teampack.yaml'), 'name: acme\nroles:\n  engineer:\n    model: claude-opus-5-5\n');
+    mkdirSync(join(dir, 'agents'));
+    writeFileSync(join(dir, 'agents', 'engineer.md'), '# Engineer\n');
+    mkdirSync(join(dir, '.git'));
+    writeFileSync(join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+    writeFileSync(join(dir, 'big.txt'), 'x'.repeat(256 * 1024 + 1));
+    const { call, close } = await serve({ config: { ...CONFIG, teampack: dir } });
+    try {
+      expect((await call('/teampack')).json).toEqual({
+        dir,
+        settings: { name: 'acme', roles: { engineer: { model: 'claude-opus-5-5' } } },
+        files: [
+          { path: 'agents/engineer.md', bytes: 11, text: '# Engineer\n' },
+          { path: 'big.txt', bytes: 256 * 1024 + 1, text: null },
+          { path: 'teampack.yaml', bytes: 57, text: 'name: acme\nroles:\n  engineer:\n    model: claude-opus-5-5\n' },
+        ],
+      });
+      expect((await call('/dashboard/teampack')).status).toBe(200);
+    } finally {
+      await close();
+    }
+    const gone = await serve({ config: { ...CONFIG, teampack: join(dir, 'gone') } });
+    try {
+      const answer = await gone.call('/teampack');
+      expect(answer.status).toBe(500);
+      expect(answer.json.error).toContain(`cannot read the teampack at ${join(dir, 'gone')}`);
+    } finally {
+      await gone.close();
+    }
+  });
+});
+
 /** The status and headers of a call, for a file that is neither JSON nor a page. */
 async function raw(call: Awaited<ReturnType<typeof serve>>['call'], path: string) {
   const answer = await call(path);

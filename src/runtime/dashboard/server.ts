@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { ForgeError } from '../../adapters/forge/forge.js';
 import type { RateLimitWait } from '../../adapters/forge/github/calls.js';
@@ -128,6 +129,7 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
     case 'GET /dashboard':
     case 'GET /dashboard/people':
     case 'GET /dashboard/settings':
+    case 'GET /dashboard/teampack':
     case 'GET /dashboard/jobs/:id': {
       const page = dashboardPage(deps.dashboardDir);
       if (page === null) throw new RequestError(503, notBuilt(deps.dashboardDir));
@@ -153,6 +155,8 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
       return send(response, 200, await peopleView(deps));
     case 'GET /settings':
       return send(response, 200, settingsView(config));
+    case 'GET /teampack':
+      return send(response, 200, teampackView(config));
     case 'GET /jobs/:id': {
       const id = parts[1]!;
       const job = await store.get(id);
@@ -252,6 +256,40 @@ function settingsView(config: Config): unknown {
     throw new RequestError(500, `cannot read the config file ${config.file}: ${(error as Error).message}`);
   }
   return { file: config.file, settings: parseYaml(text) ?? {} };
+}
+
+/** The largest file of the teampack whose text the TeamPack page shows; a larger one shows its size only. */
+const TEAMPACK_TEXT_BYTES = 256 * 1024;
+
+/**
+ * The teampack folder as it is on disk, for the TeamPack page (asked for by Kristian, 2026-11-29):
+ * its `teampack.yaml` parsed, and every file in it with its text, hidden files and folders such as
+ * `.git` left out. Like the config, the runtime reads the teampack when it starts or brings it up
+ * to date before a job, so what shows here may be newer than what a running job uses.
+ */
+function teampackView(config: Config): unknown {
+  const dir = config.teampack;
+  let settings: unknown;
+  try {
+    settings = parseYaml(readFileSync(join(dir, 'teampack.yaml'), 'utf8')) ?? {};
+  } catch (error) {
+    throw new RequestError(500, `cannot read the teampack at ${dir}: ${(error as Error).message}`);
+  }
+  const files: { path: string; bytes: number; text: string | null }[] = [];
+  const walk = (folder: string, prefix: string): void => {
+    for (const entry of readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith('.')) continue;
+      const path = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+      const full = join(folder, entry.name);
+      if (entry.isDirectory()) walk(full, path);
+      else if (entry.isFile()) {
+        const bytes = statSync(full).size;
+        files.push({ path, bytes, text: bytes <= TEAMPACK_TEXT_BYTES ? readFileSync(full, 'utf8') : null });
+      }
+    }
+  };
+  walk(dir, '');
+  return { dir, settings, files };
 }
 
 /**

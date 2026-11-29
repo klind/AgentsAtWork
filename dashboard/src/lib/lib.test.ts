@@ -125,6 +125,25 @@ describe('the settings page', () => {
   });
 });
 
+describe('the teampack page', () => {
+  it("shows named entries, such as a teampack's roles, as a table with their name first", () => {
+    const groups = settingGroups({ roles: { engineer: { model: 'opus', skills: ['write-migration'] }, reviewer: { model: 'fable', skills: [] } } });
+    expect(groups).toEqual([
+      {
+        name: 'roles',
+        rows: [],
+        table: {
+          columns: ['name', 'model', 'skills'],
+          rows: [
+            ['engineer', 'opus', 'write-migration'],
+            ['reviewer', 'fable', '(none)'],
+          ],
+        },
+      },
+    ]);
+  });
+});
+
 describe('the stage bar', () => {
   const labels = (approvalRequired: boolean) => stagesOf({ approvalRequired }).map((stage) => stage.label);
 
