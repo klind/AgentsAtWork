@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/app-shell';
 import { Explanation } from '@/components/job/explanation';
@@ -16,7 +16,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePoll } from '@/hooks/use-poll';
 import { jobPath, type JobDetail } from '@/lib/api';
-import { ago, clock, money, plural, time, tokens, webUrl } from '@/lib/format';
+import { ago, money, plural, time, tokens, webUrl } from '@/lib/format';
 import { lastExplanation } from '@/lib/ledger';
 import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
 import { cn } from 'cn';
@@ -68,8 +68,7 @@ export function JobPage() {
   const { job, pullRequest } = data;
   const explanation = job.state === 'NeedsHuman' ? lastExplanation(data.ledger) : null;
   const pr = pullRequest ? webUrl(pullRequest.url) : null;
-  const last = data.ledger[data.ledger.length - 1];
-
+  
   return (
     <>
       <PageHeader>
@@ -98,19 +97,6 @@ export function JobPage() {
               <FactBadge>{job.flow}</FactBadge>
               <FactBadge>{job.approvalRequired ? 'approval required' : 'no approval'}</FactBadge>
               <FactBadge>{job.autoMerge ? 'merges itself' : 'a person merges'}</FactBadge>
-              {pullRequest && (
-                <Badge variant="outline" asChild={pr !== null} className="rounded-md">
-                  {pr ? (
-                    <a href={pr} rel="noreferrer" target="_blank" className="text-link">
-                      pull request #{pullRequest.number}, {pullRequest.state}
-                    </a>
-                  ) : (
-                    <span>
-                      pull request #{pullRequest.number}, {pullRequest.state}
-                    </span>
-                  )}
-                </Badge>
-              )}
             </div>
             {/* Whose agent logins run the job, fixed when it was taken (setup decision 14). */}
             <p className="mt-2 text-sm text-muted-foreground">{job.person ? `On the agent logins of ${job.person}` : "On nobody's agent logins: it was made before people were kept"}</p>
@@ -146,7 +132,25 @@ export function JobPage() {
             value={ago(job.createdAt, job.endedAt ? Date.parse(job.endedAt) : Date.now())}
             note={`since ${time(job.createdAt)}`}
           />
-          <Figure label="Last change" value={last ? clock(last.at) : '-'} note={job.branch ? job.branch : 'no branch yet'} mono={job.branch !== null} />
+          <Figure
+            label="Pull request"
+            value={
+              pullRequest === null ? (
+                '-'
+              ) : pr === null ? (
+                `#${pullRequest.number}`
+              ) : (
+                <a href={pr} rel="noreferrer" target="_blank" className="text-link hover:underline">
+                  #{pullRequest.number}
+                </a>
+              )
+            }
+            note={
+              pullRequest === null
+                ? 'not opened yet'
+                : `${pullRequest.state}${pullRequest.requiredChecks.length > 0 ? `, requires ${pullRequest.requiredChecks.join(', ')}` : ''}`
+            }
+          />
         </div>
 
         <div ref={tabs} className="scroll-mt-4">
@@ -218,14 +222,16 @@ function Crumbs({ name }: { name: string }) {
   );
 }
 
-function Figure({ label, value, note, mono }: { label: string; value: string; note: string; mono?: boolean }) {
+function Figure({ label, value, note }: { label: string; value: ReactNode; note: string }) {
   return (
-    <Card className="gap-2 py-5">
+    // min-w-0 lets the card shrink inside the grid, so a long note wraps inside the card instead of
+    // running past its edge.
+    <Card className="min-w-0 gap-2 py-5">
       <CardHeader>
         <CardDescription>{label}</CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums">{value}</CardTitle>
       </CardHeader>
-      <CardFooter className={mono ? 'truncate font-mono text-xs text-muted-foreground' : 'text-sm text-muted-foreground'}>{note}</CardFooter>
+      <CardFooter className="min-w-0 text-sm break-words text-muted-foreground">{note}</CardFooter>
     </Card>
   );
 }

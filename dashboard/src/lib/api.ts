@@ -131,6 +131,8 @@ export interface PullRequest {
   number: number;
   url: string;
   state: 'open' | 'merged' | 'closed';
+  /** The checks it must pass, fixed when it was opened. */
+  requiredChecks: string[];
 }
 
 export interface JobDetail {
