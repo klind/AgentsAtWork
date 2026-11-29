@@ -6,7 +6,7 @@ import { cn } from 'cn';
 
 const LOOK: Record<TimeKind, { name: string; short: string; color: string; text: string }> = {
   working: { name: 'Working', short: 'Work', color: 'bg-primary', text: 'text-primary-foreground' },
-  review: { name: 'In review', short: 'R', color: 'bg-violet-400', text: 'text-violet-950' },
+  review: { name: 'In review', short: 'R', color: 'bg-chart-1', text: 'text-blue-950' },
   ci: { name: 'Waiting on CI', short: 'CI', color: 'bg-status-idle', text: 'text-white' },
   person: { name: 'Waiting on a person', short: 'Person', color: 'bg-status-warn', text: 'text-amber-950' },
   merge: { name: 'Merging', short: 'Merge', color: 'bg-status-good', text: 'text-white' },
