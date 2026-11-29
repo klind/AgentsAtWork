@@ -4,12 +4,16 @@ import { clock, span, took } from '@/lib/format';
 import { TIME_KINDS, timeSplit, type TimeKind, type TimeSegment } from '@/lib/time-split';
 import { cn } from 'cn';
 
+/**
+ * The status tokens are tuned for text, and in dark mode they are too bright as large blocks. The
+ * bar fills its waits with darker fixed shades instead (Kristian, 2026-11-29).
+ */
 const LOOK: Record<TimeKind, { name: string; short: string; color: string; text: string }> = {
   working: { name: 'Working', short: 'Work', color: 'bg-primary', text: 'text-primary-foreground' },
   review: { name: 'In review', short: 'R', color: 'bg-chart-1', text: 'text-blue-950' },
-  ci: { name: 'Waiting on CI', short: 'CI', color: 'bg-status-idle', text: 'text-white' },
-  person: { name: 'Waiting on a person', short: 'Person', color: 'bg-status-warn', text: 'text-amber-950' },
-  merge: { name: 'Merging', short: 'Merge', color: 'bg-status-good', text: 'text-white' },
+  ci: { name: 'Waiting on CI', short: 'CI', color: 'bg-gray-500', text: 'text-white' },
+  person: { name: 'Waiting on a person', short: 'Person', color: 'bg-amber-600', text: 'text-amber-950' },
+  merge: { name: 'Merging', short: 'Merge', color: 'bg-green-700', text: 'text-white' },
 };
 
 /** The words inside a stretch: "R2" for a review round, "CI 4 min 53 s" for the rest. */
