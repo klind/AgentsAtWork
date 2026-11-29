@@ -437,6 +437,35 @@ The same actions are JSON endpoints, behind the same token:
 The dashboard binds to this machine by default. Binding to any other address needs
 `DASHBOARD_TOKEN`, checked on every request, the health check included.
 
+### Sharing the dashboard
+
+The token is checked only as an `Authorization` header, which a browser does not send when someone
+opens a link, so binding to a public address with a token does not give a person a page to look at.
+To show the dashboard to someone else, keep the bind on `127.0.0.1` and put
+[Tailscale](https://tailscale.com) in front of it on the server:
+
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+tailscale up --hostname=agentsatwork
+tailscale serve --bg 5199
+```
+
+`tailscale up` prints a login address to open in a browser. `tailscale serve` proxies
+`https://agentsatwork.<tailnet>.ts.net` to `127.0.0.1:5199` for the tailnet only; the first time,
+it may ask to turn on HTTPS certificates for the tailnet. `tailscale serve status` shows the
+address. Nothing in the server's firewall needs to open, since Tailscale only connects outward.
+
+To let another person in, share the machine from the Tailscale admin console (Machines, the row's
+menu, Share). They install Tailscale, sign in with their own account, accept the invite, and open
+`/dashboard` at that address. They reach that one machine only, but on the dashboard they can do
+everything: approve, decline, resume, cancel, and file findings as issues, which start paid jobs.
+Revoke the share to end it, or run `tailscale serve reset` on the server to take the dashboard off
+the tailnet.
+
+A VPN that takes over the default route and DNS on the viewer's machine, such as NordVPN, blocks
+Tailscale traffic: the `ts.net` name does not resolve and the connection times out. Pause it while
+using the dashboard.
+
 ## Parks, caps, and the budget
 
 A job parks (`NeedsHuman`) with an exact reason when a loop reaches its cap, the budget runs out, a
