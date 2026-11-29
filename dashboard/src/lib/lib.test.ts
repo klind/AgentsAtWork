@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './api';
 import { splitDiff } from './diff';
 import { checkSaid, describedSaid, lastExplanation, timeline, workSaid } from './ledger';
+import { settingGroups } from './settings';
 import { progressOf, stagesOf } from './stages';
 import { isWorking, stateName, stateTone } from './states';
 
@@ -85,6 +86,32 @@ describe('a state as the dashboard shows it', () => {
     expect(['NeedsHuman', 'AwaitingApproval', 'Merged', 'Cancelled'].map((state) => isWorking(state))).toEqual([false, false, false, false]);
     // A dry run ends waiting on CI for a pull request that was never opened.
     expect(isWorking('AwaitingCi', true)).toBe(false);
+  });
+});
+
+describe('the settings page', () => {
+  it('puts the plain settings first, then one group per section, each row named by its path', () => {
+    const groups = settingGroups({
+      dry_run: false,
+      repos: ['acme/api', 'acme/web'],
+      forge: { kind: 'github', coder: 'coder-bot' },
+      people: [{ email: 'dana@acme.example', github: 'dana' }],
+      notify: null,
+      session_env: [],
+    });
+    expect(groups).toEqual([
+      {
+        name: null,
+        rows: [
+          { key: 'dry_run', value: 'false' },
+          { key: 'repos', value: 'acme/api, acme/web' },
+          { key: 'notify', value: '(empty)' },
+          { key: 'session_env', value: '(none)' },
+        ],
+      },
+      { name: 'forge', rows: [{ key: 'kind', value: 'github' }, { key: 'coder', value: 'coder-bot' }] },
+      { name: 'people', rows: [{ key: '1.email', value: 'dana@acme.example' }, { key: '1.github', value: 'dana' }] },
+    ]);
   });
 });
 

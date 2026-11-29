@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { ForgeError } from '../../adapters/forge/forge.js';
 import type { RateLimitWait } from '../../adapters/forge/github/calls.js';
@@ -11,6 +12,7 @@ import { DuplicateSpecError, JobNotFoundError, type JobStore, type NewJob } from
 import { diffOf, reviewRounds, transcriptOf, type JobViewDeps } from './job-view.js';
 import { dashboardAsset, dashboardPage, notBuilt, type StaticFile } from './static.js';
 import { lastLoginRound } from '../people/health.js';
+import { parse as parseYaml } from 'yaml';
 
 export interface DashboardDeps {
   config: Config;
@@ -125,6 +127,7 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
     // These addresses are linked from notifications and filed issues, so they stay as they are.
     case 'GET /dashboard':
     case 'GET /dashboard/people':
+    case 'GET /dashboard/settings':
     case 'GET /dashboard/jobs/:id': {
       const page = dashboardPage(deps.dashboardDir);
       if (page === null) throw new RequestError(503, notBuilt(deps.dashboardDir));
@@ -148,6 +151,8 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
     }
     case 'GET /people':
       return send(response, 200, await peopleView(deps));
+    case 'GET /settings':
+      return send(response, 200, settingsView(config));
     case 'GET /jobs/:id': {
       const id = parts[1]!;
       const job = await store.get(id);
@@ -232,6 +237,22 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
 }
 
 const DAY_MS = 86_400_000;
+
+/**
+ * The runtime config file as it is on disk, for the Settings page (asked for by Kristian,
+ * 2026-11-29). The file holds no secrets: they live in the env file it names, and the config
+ * refuses a connection string in it. The runtime read the file when it started, so a change made
+ * since shows here before it takes effect.
+ */
+function settingsView(config: Config): unknown {
+  let text: string;
+  try {
+    text = readFileSync(config.file, 'utf8');
+  } catch (error) {
+    throw new RequestError(500, `cannot read the config file ${config.file}: ${(error as Error).message}`);
+  }
+  return { file: config.file, settings: parseYaml(text) ?? {} };
+}
 
 /**
  * Spend per person (setup decision 14): each person on the list, then anyone whose jobs ran and

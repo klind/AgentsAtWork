@@ -1,4 +1,4 @@
-import { Bot, ListTodo, Users } from 'lucide-react';
+import { Bot, ListTodo, Settings, Users } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { ThemeToggle } from '@/components/theme';
 import {
@@ -19,12 +19,14 @@ import { Separator } from '@/components/ui/separator';
 const PAGES = [
   { to: '/', label: 'Jobs', icon: ListTodo, end: false },
   { to: '/people', label: 'People', icon: Users, end: true },
+  { to: '/settings', label: 'Settings', icon: Settings, end: true },
 ];
 
 /** The frame of every page: the sidebar, and the page in an inset panel with its title bar. */
 export function AppShell() {
   const location = useLocation();
-  const onPeople = location.pathname.startsWith('/people');
+  // Jobs is the page for every address the other pages do not own, a job's page among them.
+  const own = PAGES.find((page) => page.to !== '/' && location.pathname.startsWith(page.to));
   return (
     <SidebarProvider>
       <Sidebar variant="inset" collapsible="icon">
@@ -47,7 +49,7 @@ export function AppShell() {
             <SidebarGroupContent>
               <SidebarMenu>
                 {PAGES.map((page) => {
-                  const active = page.to === '/' ? !onPeople : onPeople;
+                  const active = page.to === '/' ? own === undefined : own === page;
                   return (
                     <SidebarMenuItem key={page.to}>
                       <SidebarMenuButton asChild isActive={active} tooltip={page.label}>

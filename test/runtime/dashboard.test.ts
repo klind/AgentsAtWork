@@ -55,7 +55,7 @@ describe('the built dashboard', () => {
   it('serves its page at every address the runtime links to', async () => {
     const { call, close } = await serve();
     try {
-      for (const path of ['/dashboard', '/dashboard/people', '/dashboard/jobs/1f0a9c2e-0000-4000-8000-000000000000']) {
+      for (const path of ['/dashboard', '/dashboard/people', '/dashboard/settings', '/dashboard/jobs/1f0a9c2e-0000-4000-8000-000000000000']) {
         expect(await call(path)).toMatchObject({ status: 200, text: BUILT_PAGE });
       }
     } finally {
@@ -105,6 +105,29 @@ describe('the built dashboard', () => {
       expect((await call('/dashboard/assets/index-abc123.js')).status).toBe(401);
     } finally {
       await close();
+    }
+  });
+});
+
+describe('the settings page', () => {
+  it('reads the config file as it is on disk, and says so when it cannot', async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'agentsatwork-settings-')));
+    const file = join(folder, 'agentsatwork.yaml');
+    writeFileSync(file, 'dry_run: false\nrepos:\n  - acme/api\nforge:\n  kind: github\n  coder: coder-bot\n');
+    const { call, close } = await serve({ config: { ...CONFIG, file } });
+    try {
+      expect((await call('/settings')).json).toEqual({ file, settings: { dry_run: false, repos: ['acme/api'], forge: { kind: 'github', coder: 'coder-bot' } } });
+    } finally {
+      await close();
+    }
+    const missing = join(folder, 'gone.yaml');
+    const gone = await serve({ config: { ...CONFIG, file: missing } });
+    try {
+      const answer = await gone.call('/settings');
+      expect(answer.status).toBe(500);
+      expect(answer.json.error).toContain(`cannot read the config file ${missing}`);
+    } finally {
+      await gone.close();
     }
   });
 });

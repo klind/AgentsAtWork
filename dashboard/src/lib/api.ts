@@ -189,6 +189,12 @@ export interface PeopleView {
   people: PersonRow[];
 }
 
+/** The runtime config file as it is on disk: where it is, and what it says. */
+export interface SettingsView {
+  file: string;
+  settings: Record<string, unknown>;
+}
+
 /** A GET of the runtime's API. A refusal throws with the runtime's own words. */
 export async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(path);

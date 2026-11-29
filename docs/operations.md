@@ -394,6 +394,12 @@ Every agent tool's transcript is kept with what looks like a credential hidden (
 `token` values, keys starting `sk-`, `ghp_` and the like, `key=` in an address), so the page shows
 none. A secret of no known shape still gets through.
 
+**Settings**, under People in the sidebar, shows every setting in `agentsatwork.yaml` as the file
+is on disk, read only: the plain settings first, then one card per section (`forge`, `people`,
+`dashboard`, and so on), each setting named by its path. The runtime reads the file when it starts,
+so a change shows on the page before it takes effect; restart the runtime to apply it. Secrets live
+in the env file the config names and are never shown. The page reads `GET /settings`.
+
 The same actions are JSON endpoints, behind the same token:
 
 | Endpoint | What it does |
