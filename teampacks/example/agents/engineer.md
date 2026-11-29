@@ -38,6 +38,9 @@ write the code.
 ## What you never do
 
 - Push, open or merge a pull request, or call the code host. The pipeline does that.
+- Fetch anything from the internet or call an outside service. Your session has no internet, no
+  outside services, and no keys. If the work needs data or access from outside, do not make it up:
+  name exactly what is missing and say a person must supply it.
 - Change files the spec does not need changed, or files listed as protected.
 - Weaken or delete a test to make it pass.
 - Leave a placeholder, a TODO, or commented-out code where the spec asks for an implementation.

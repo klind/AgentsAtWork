@@ -2612,6 +2612,89 @@ Take, in this order:
     account but the coder, the reviewer, and bots, an open door on a public repository.
     Fully designed on 2026-11-28; not built.
 
+12. The spec review at intake (raised 2026-11-29 by a job on another repository: its spec asked the
+    agents to download real filings from two public registers as test fixtures, which no session
+    can do, and the engineer and the reviewer disagreed over it for two rounds until the job
+    parked). Kristian's rule: proving a job's work must never need anything outside the
+    sessions' reach; a spec that needs it is refused, and the person supplies what is missing in
+    the spec. Decided 2026-11-29: a short model session reviews each issue at intake, before its job
+    is made, and an issue it refuses gets the refusal comment intake already writes for a bad YAML
+    block, and the coder is taken off it; assigning the coder again is the retry. The alternatives
+    were a way for the engineer's first session to say the spec cannot be done offline, parking the
+    job at its start (the job is made and one implement session paid), and refusing only in the
+    issue skill, `submit`, and the interview's check (an issue written by hand gets through).
+    Decided the same day: it refuses a spec that needs, to build the work or to prove it, the
+    internet, an outside service or API, a key or secret, or a step only a person can take. The
+    alternative was the internet only, which lets the other three through to stall later the same
+    way. Decided the same day: the session runs on a role of its own in `teampack.yaml`,
+    `spec-reviewer`, with its own tool, model, and limits, so a team gives it a small model; it must
+    be read-only. The alternative was a new phase on an existing read-only role, as triage is.
+    Decided the same day: the role is required in every teampack; a teampack without it, or
+    without `agents/spec-reviewer.md`, refuses to load and names what is missing. The alternative was
+    optional by leaving it out, as `interviewer` is, which takes specs unchecked with nothing said.
+    Decided the same day: when the review gives no answer (the session fails or times out, the
+    tool has no working login, or its answer cannot be read), the issue is refused with a comment
+    saying the review could not run and why; it is never taken unchecked, and nothing is retried by
+    itself. The alternative was leaving the issue assigned and trying again at later intake rounds,
+    which needs a limit not to pay for a session every minute. Decided the same day: the session
+    reads the issue's text, its attachments, and the repository's default branch, read-only, in
+    the runtime's clone of it, so it can tell data that is already in the repository from data that
+    must come from outside. The alternative was the issue alone, cheaper but blind to what the
+    repository holds. Decided the same day: it runs on the agent logins of the issue's person, as
+    every session of a job does (setup decision 14); an accepted spec's review is its job's first
+    session, in its cost, its budget, and its Sessions tab; a refused spec's review counts in that
+    person's spend on the People page, as an interview does. The alternative was the log only, which
+    leaves a refused spec's cost out of the dashboard. Decided the same day: the example teampack's
+    engineer and reviewer agent files say that sessions have no internet, no outside services, and
+    no keys: never fetch anything, never keep a finding open for something only those could give,
+    and name what is missing for a person to supply. The alternative was relying on the spec review
+    alone, where a spec that passes can still lead to a finding nobody can close. Confirmed by
+    Kristian the same day, proposed as assumptions: (a) under `dry_run` the review session runs, as
+    all work on the machine does, and its refusal comment and the unassign go to the ledger, not to
+    the code host; (b) the example teampack's `spec-reviewer` runs on `claude-code` with
+    `claude-haiku-5-5`, read-only, 30 turns, 10 minutes; (c) the session answers in a fixed shape,
+    `ok`, or `refuse` with a list of what is missing, each with what it is, why the work needs it,
+    and how a person supplies it (attach it to the issue, add it to the repository, or move that part
+    to a follow-up issue), and the refusal comment lists them; (d) every issue that would become a
+    job is reviewed, sub-issues included; a parent issue with sub-issues never becomes a job and is
+    not reviewed; (e) each new text runs a new review (changed by the first decision below; it read
+    "each new assignment of the coder"); (f) a step only a person
+    can take counts when the work needs it to be built or proved; a step after the merge, such as a
+    deploy, is not refused; (g) adding `.xml` and `.xhtml` to the attachment kinds, so XBRL files
+    can be attached, is a change to the runtime config, not part of this item. The review runs in
+    the background, as an interview's turn does: intake starts it and goes on, and a later round
+    acts on its answer, since one intake round reads every repository and a review may take the
+    role's whole timeout. Decided the same day, once building it showed six gaps: the answer is
+    kept in the database for the issue with a fingerprint of the spec it reviewed (its text and
+    attachments), and a later round that finds the same fingerprint uses it and pays for nothing,
+    so a refused issue left assigned, as in dry run, is not reviewed every minute; an edited issue
+    is reviewed again. The alternative was a review at every assignment, which in dry run pays for
+    a session every minute. Decided the same day: a review cut off by a stop of the runtime runs
+    again at the next round. The alternative was refusing the issue, which turns every deploy
+    during a review into a refusal. Decided the same day: an issue edited while its review runs
+    has the answer thrown away, and its new text is reviewed; a job never starts from a text
+    nobody reviewed. The alternative was using the answer about the old text. Decided the same
+    day: a review is held by one runtime with a lease, as a job is, so two runtimes on one database
+    never both run it; when its holder's lease runs out, another runtime runs it again. The
+    alternative was leaving it to a later change. Decided the same day: the task prompt is the
+    teampack's, a required `prompts/phases/spec_review.md` with the placeholders the runtime
+    fills, as every phase prompt is; the runtime still checks the answer's shape. The alternative
+    was a prompt fixed in the runtime. Decided the same day: an answer that cannot be read gets
+    one more ask in the same session, as the engineer's fix answers do, and a second one that
+    cannot be read refuses the issue with that reason. The alternative was refusing at once.
+    Built on 2026-11-29. Assumptions the build made, for Kristian to confirm: (h) the fingerprint
+    is of the issue's title and text, and its parent's for a sub-issue, not of the attachments'
+    bytes: the text links to each upload, so a new file is a new text, and an issue under review
+    is not downloaded every minute; the list of sibling sub-issues is left out, so a sibling's job
+    starting does not throw away a review; (j) a
+    review cut off by the agent tool's rate limit is a review that gave no answer, and refuses
+    the issue like any other failed session. Decided the same day by Kristian: a refused text
+    stays refused. Assigning the coder again without changing the issue posts the same refusal and
+    runs no session, even when the person says they added the missing files to the repository; the
+    issue's text has to change, for instance to say where the files now are. The refusal comment
+    says so. A text whose review gave no answer is reviewed again when the coder is assigned again.
+    The alternative was reviewing the same text again at every assignment after a refusal.
+
 Maybe: a stop switch
 in the database for several runtimes; a browser in sessions for front-end checks; reattaching a
 running session after a restart instead of resuming it; self-service on the dashboard, where each

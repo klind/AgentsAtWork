@@ -456,6 +456,49 @@ const migrations = (dialect: Dialect): Record<string, Migration> => ({
       await db.schema.createIndex('interview_runs_interview').on('interview_runs').columns(['interview_id', 'seq']).execute();
     },
   },
+  '0027_spec_reviews': {
+    async up(db) {
+      // The spec review at intake (DESIGN.md section 14, item 12). One row per text of an issue
+      // reviewed, held with a lease by the runtime that runs it, as a job is.
+      await db.schema
+        .createTable('spec_reviews')
+        .addColumn('id', 'text', (c) => c.primaryKey())
+        .addColumn('repo', 'text', (c) => c.notNull())
+        .addColumn('issue_number', 'integer', (c) => c.notNull())
+        .addColumn('fingerprint', 'text', (c) => c.notNull())
+        .addColumn('person', 'text', (c) => c.notNull())
+        .addColumn('status', 'text', (c) => c.notNull())
+        .addColumn('problems', 'text')
+        .addColumn('refusal_sent_at', 'text')
+        .addColumn('job_id', 'text')
+        .addColumn('runner_id', 'text')
+        .addColumn('lease_until', 'text')
+        .addColumn('created_at', 'text', (c) => c.notNull())
+        .addColumn('updated_at', 'text', (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex('spec_reviews_issue').on('spec_reviews').columns(['repo', 'issue_number', 'fingerprint']).unique().execute();
+      // No reference to the review: a run's cost stays on the People page whatever happens to it.
+      await db.schema
+        .createTable('spec_review_runs')
+        .addColumn('seq', SEQUENCE[dialect].type, SEQUENCE[dialect].key)
+        .addColumn('review_id', 'text', (c) => c.notNull())
+        .addColumn('person', 'text', (c) => c.notNull())
+        .addColumn('label', 'text', (c) => c.notNull())
+        .addColumn('harness', 'text', (c) => c.notNull())
+        .addColumn('session_id', 'text', (c) => c.notNull())
+        .addColumn('transcript_path', 'text', (c) => c.notNull())
+        .addColumn('started_at', 'text', (c) => c.notNull())
+        .addColumn('ended_at', 'text')
+        .addColumn('is_error', 'integer')
+        .addColumn('error_kind', 'text')
+        .addColumn('cost_usd', 'double precision')
+        .addColumn('tokens', 'integer')
+        .addColumn('turns', 'integer', (c) => c.notNull().defaultTo(0))
+        .addColumn('model', 'text')
+        .execute();
+      await db.schema.createIndex('spec_review_runs_review').on('spec_review_runs').columns(['review_id', 'seq']).execute();
+    },
+  },
 });
 
 export const migrationProvider = (dialect: Dialect): MigrationProvider => ({

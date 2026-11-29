@@ -33,6 +33,8 @@ import { harnessesUsed } from './people/people.js';
 import { openDatabase } from './store/database.js';
 import { InterviewStore } from './store/interview-store.js';
 import { JobStore } from './store/job-store.js';
+import { SpecReviewStore } from './store/spec-review-store.js';
+import { createSpecReviews, sessionReviewer, type Reviewer } from './intake/spec-review.js';
 import { createInterviewRunner } from './interviews/runner.js';
 import type { HarnessAdapter } from '../adapters/harness/harness.js';
 
@@ -74,10 +76,15 @@ export interface RuntimeOptions {
    * that hands in its effects runs no interview turn unless it hands these in too.
    */
   interviewHarnesses?: Readonly<Record<string, HarnessAdapter>>;
+  /**
+   * What runs the spec review of an issue before it becomes a job, in place of a session of the
+   * teampack's spec-reviewer role (DESIGN.md section 14, item 12). For tests.
+   */
+  specReviewer?: Reviewer;
 }
 
 /** The folders of the runtime root (DESIGN.md section 8), and the interviews' (section 14, item 122). */
-const LAYOUT = ['repos', 'worktrees', 'jobs', 'jobs/archive', 'interviews'];
+const LAYOUT = ['repos', 'worktrees', 'jobs', 'jobs/archive', 'interviews', 'spec-reviews'];
 
 /** The kill switch: while this file exists in the runtime root, the scheduler does nothing. */
 const STOP_FILE = 'STOP';
@@ -173,6 +180,8 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   await store.claimJobs();
   // The dashboard's interviews, held by the same runner id as the jobs (DESIGN.md section 14, item 122).
   const interviewStore = new InterviewStore(db, { runnerId });
+  // The spec reviews at intake, held by the same runner id (DESIGN.md section 14, item 12).
+  const specReviewStore = new SpecReviewStore(db, { runnerId });
   let repository: TeampackRepository | undefined;
   if (config.teampackRepo !== null) {
     if (coderToken === undefined) {
@@ -282,6 +291,33 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   const cutOff = await interviewStore.closeInterruptedRuns();
   if (cutOff.length > 0) logger.info('interview turns were interrupted when the runtime last stopped', { interviews: cutOff });
 
+  // Each issue is reviewed before it becomes a job, in the background, on this machine. A review cut
+  // off when the runtime last stopped runs again when the scan next sees its issue.
+  await specReviewStore.closeInterruptedRuns();
+  const specReviews = createSpecReviews({
+    store: specReviewStore,
+    reviewer:
+      options.specReviewer ??
+      sessionReviewer({
+        store: specReviewStore,
+        runtimeRoot: config.runtimeRoot,
+        teampack: () => source.of(null),
+        harnesses: HARNESSES,
+        executor: hostExecutor,
+        sessionEnv,
+        peopleDir: config.peopleDir,
+        secretPaths,
+        checkout: async (repo, path) => {
+          if (!worktrees) throw new Error('the runtime has no code host to check the repository out from');
+          return worktrees.checkout(repo, path);
+        },
+        removeCheckout: async (repo, path) => {
+          await worktrees?.removeCheckout(repo, path);
+        },
+      }),
+    logger,
+  });
+
   const waits = () => [coderCalls, reviewerCalls].flatMap((calls) => calls.waiting() ?? []);
   // A resume of a park only a person's answer can lift is refused while nothing is new (decided
   // 2026-11-21). When the code host cannot be read, the resume goes on, as the earlier pipeline lets it.
@@ -307,6 +343,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     config,
     store,
     interviews: interviewStore,
+    specReviews: specReviewStore,
     interviewsOn: () => source.of(null).roles[INTERVIEWER_ROLE] !== undefined,
     logger,
     waits,
@@ -414,9 +451,11 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     // on the same database would take them over once the leases ran out.
     if (paused) {
       await interviewStore.renew();
+      await specReviews.renew();
       return store.renewLeases();
     }
     lookAtLogins();
+    await specReviews.renew();
     // The jobs this runtime holds stay held; a job another runtime let go is taken over, and its
     // cut-off sessions go to session recovery here, since that runtime cannot end them.
     // A job taken over runs under its own teampack commit, which this runtime may not have loaded yet.
@@ -463,6 +502,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
           dryRun: config.dryRun,
           logger,
           interviews: interviewStore,
+          specReviews,
           ...(abort ? { abort } : {}),
         };
         const full = Date.now() >= nextIssuePoll;
@@ -529,9 +569,11 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
       // restart for a config change should not. What was cut off runs again at the next start.
       for (const jobId of scheduler.busy()) abort?.(jobId);
       interviews?.abortAll();
+      specReviews.abortAll();
       await running;
       await scheduler.idle();
       await interviews?.idle();
+      await specReviews.idle();
       await loginRound;
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

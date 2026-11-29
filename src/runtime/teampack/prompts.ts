@@ -54,6 +54,10 @@ export const PHASE_PROMPTS = {
   // addresses a step may name; `pull_request` the pull request and its red checks; `person_actions`
   // what a person can do with a parked job, which the runtime keeps.
   triage: ['job', 'branch', 'spec', 'reason', 'history', 'sessions', 'transcripts_dir', 'links', 'pull_request', 'person_actions'],
+  // The spec review at intake (DESIGN.md section 14, item 12), before there is a job: `repo` and
+  // `base_branch` say what the session's checkout is, `spec` is the issue as the job would get it,
+  // with its attachments listed, and `answer_shape` is the JSON the runtime reads, which it keeps.
+  spec_review: ['repo', 'base_branch', 'spec', 'answer_shape'],
 } as const;
 
 export type PhasePrompt = keyof typeof PHASE_PROMPTS;
@@ -109,6 +113,9 @@ export const REQUIRED_PLACEHOLDERS: Partial<Record<PhasePrompt | LearningPrompt,
   // A triage not given the reason has nothing to explain, and one not given what a person can do
   // makes up steps nothing reacts to.
   triage: ['reason', 'person_actions'],
+  // A spec reviewer not shown the spec has nothing to review, and one not told the answer's shape
+  // writes one the runtime cannot read.
+  spec_review: ['spec', 'answer_shape'],
   // A learner not shown the comments has nothing to learn from, one not shown the standards cannot
   // place a rule, and one not shown what was turned down or is already proposed proposes it again.
   learn: ['comments', 'standards', 'turned_down', 'open_rules'],

@@ -99,7 +99,8 @@ Once a day the runtime tries every person's logins the same way, and tells the t
 notification webhook (not in dry run) when a login is missing, when one fails (most likely expired
 or revoked), and when a Claude Code token is past 335 days, a month before its year is up. Each
 line names the email and the command to run. `doctor` shows the same lines, and the dashboard's
-People page shows them beside what each person's jobs and dashboard interviews spent.
+People page shows them beside what each person's jobs, dashboard interviews, and the spec reviews
+of their issues that did not become a job spent.
 
 ## The repository config
 
@@ -227,6 +228,19 @@ Every job comes from an issue; there is no spec folder (the inbox was dropped on
   or a kind not listed is refused with a comment naming each one. A download that fails for a reason
   that may pass, such as GitHub not answering, leaves the issue for the next round. Comments on the
   issue are not read for attachments.
+- **The spec review.** Before an issue becomes a job, a session of the teampack's `spec-reviewer`
+  role reads it, with its attachments and a read-only checkout of the repository's base branch,
+  and decides whether the agents can build the work and prove it works with what they have: no
+  internet, no outside service, no key, and no person's step during the work. It runs in the
+  background, on the logins of the person the job would run for, so the job starts a round or two
+  after the issue is assigned. A refusal is a comment on the issue that lists what is missing, why,
+  and how to supply it, and the coder account is taken off it. A review that gives no answer, or
+  whose session fails, refuses the issue too and says so; assigning the coder again reviews it
+  again. Each text is reviewed once: a refused text stays refused, even after files are added to
+  the repository, so the person edits the issue (for instance to say where the files now are) and
+  assigns the coder again; an issue left assigned (as in dry run) is not reviewed every minute. An accepted review is the job's first
+  session; a refused one counts on the People page. See
+  [teampack-authoring.md](teampack-authoring.md), The spec reviewer.
 - **`agentsatwork submit <file>`** checks a spec file (front matter with `title`, `repo`,
   `flow`, `auto_merge`, and `approval`, then the text) and files it as such an issue, with your own
   `gh` login, on the repository the spec names, assigned to the coder account. It reads only `repos`
@@ -300,6 +314,7 @@ the next round; the description never holds up a job.
   jobs/<name>/      spec.md, repo-config.yml, attachments/ of the issue, logs/ with one transcript per session, home/ with containers
   jobs/archive/     the folders of ended jobs
   interviews/<id>/  one per dashboard interview: work/ or checkout/ with .agent/prd.md and trd.md, logs/ with one transcript per turn
+  spec-reviews/<id>/ one per spec review of an issue: checkout/ while it runs, logs/ with its transcripts, kept
   no-gh-login/      the empty gh config every session is pointed at, emptied at each start
   STOP              the kill switch, while present
   db.sqlite         with database: sqlite

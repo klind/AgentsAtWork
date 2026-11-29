@@ -170,6 +170,11 @@ export interface SpendWindow extends Spend {
   jobs: number;
   /** The interviews with a run in the window, which count in the spend too. */
   interviews: number;
+  /**
+   * The spec reviews with a run in the window of issues that did not become a job (refused, or not
+   * decided yet), which count in the spend too. An accepted review is in its job's spend.
+   */
+  issueReviews: number;
   sessions: number;
 }
 

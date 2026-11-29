@@ -12,6 +12,7 @@ import type { Logger } from '../log.js';
 import { spendOf, type Spend } from '../sessions/spend.js';
 import { DuplicateSpecError, JobNotFoundError, type JobStore, type NewJob } from '../store/job-store.js';
 import { InterviewNotFoundError, type Interview, type InterviewStore } from '../store/interview-store.js';
+import type { SpecReviewStore } from '../store/spec-review-store.js';
 import { INTERVIEWS_OFF, MAX_PRD_BYTES, issueOf } from '../interviews/text.js';
 import { diffOf, reviewRounds, transcriptOf, type JobViewDeps } from './job-view.js';
 import { dashboardAsset, dashboardPage, notBuilt, type StaticFile } from './static.js';
@@ -42,6 +43,8 @@ export interface DashboardDeps {
   fileIssue?: (repo: string, text: { title: string; body: string }) => Promise<{ number: number; url: string }>;
   /** The dashboard's interviews (DESIGN.md section 14, item 122). */
   interviews: InterviewStore;
+  /** The spec reviews at intake, whose refused issues count on the People page (DESIGN.md section 14, item 12). */
+  specReviews: Pick<SpecReviewStore, 'spendByPerson'>;
   /**
    * Whether the teampack new work runs under has the `interviewer` role (decision (aa)). Without it,
    * interviews are off: none starts or continues, and the ones there are can still be read.
@@ -357,21 +360,28 @@ async function peopleView(deps: DashboardDeps): Promise<unknown> {
   // An interview uses the same agent logins as the person's jobs, so it counts here too (decision (n)).
   const asked = await deps.interviews.spendByPerson(since);
   for (const email of asked.keys()) if (!spend.has(email)) spend.set(email, []);
+  // So does the spec review of an issue that never became a job (DESIGN.md section 14, item 12); an
+  // accepted one is in its job's spend.
+  const reviewed = await deps.specReviews.spendByPerson(since);
+  for (const email of reviewed.keys()) if (!spend.has(email)) spend.set(email, []);
   const round = lastLoginRound(config.peopleDir);
   const windows = (email: string | null) => {
     const key = email === null ? null : email.toLowerCase();
     const figures = spend.get(key);
     const interviews = key === null ? undefined : asked.get(key);
+    const reviews = key === null ? undefined : reviewed.get(key);
     const [today, week, month] = since.map((from, index) => {
       const jobs = figures?.[index] ?? { since: from, jobs: 0, sessions: 0, costUsd: 0, tokens: 0, turns: 0 };
       const talk = interviews?.[index] ?? { interviews: 0, sessions: 0, costUsd: 0, tokens: 0, turns: 0 };
+      const read = reviews?.[index] ?? { reviews: 0, sessions: 0, costUsd: 0, tokens: 0, turns: 0 };
       return {
         ...jobs,
         interviews: talk.interviews,
-        sessions: jobs.sessions + talk.sessions,
-        costUsd: jobs.costUsd + talk.costUsd,
-        tokens: jobs.tokens + talk.tokens,
-        turns: jobs.turns + talk.turns,
+        issueReviews: read.reviews,
+        sessions: jobs.sessions + talk.sessions + read.sessions,
+        costUsd: jobs.costUsd + talk.costUsd + read.costUsd,
+        tokens: jobs.tokens + talk.tokens + read.tokens,
+        turns: jobs.turns + talk.turns + read.turns,
       };
     });
     return { today, week, month };

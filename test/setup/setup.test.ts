@@ -112,7 +112,7 @@ const deps = (changes: Partial<SetupDeps> = {}): SetupDeps => ({
 const setup = (changes: Partial<SetupDeps> = {}) => runSetup(file(), deps(changes));
 
 /** The account, then the teampack: the suggested tool and each role's suggested model, taken with Enter. */
-const START: readonly string[] = ['', '', '', '', '', '', ''];
+const START: readonly string[] = ['', '', '', '', '', '', '', ''];
 
 /** An agent tool as a stand-in, installed or not. */
 const tool = (id: string, installed: boolean): HarnessAdapter => ({
@@ -246,7 +246,7 @@ describe('agentsatwork setup', () => {
 
   it('puts every role of the copied teampack on the tool the team names, suggesting no model for a tool other than the example teampack\'s', async () => {
     // The account, a tool that is not one, then codex, and each role's model, the first asked twice.
-    answers = ['', 'cursor', 'codex', '', 'codex-big', 'codex-small', 'codex-big', 'codex-big', 'codex-small'];
+    answers = ['', 'cursor', 'codex', '', 'codex-big', 'codex-small', 'codex-big', 'codex-small', 'codex-big', 'codex-small'];
     await expect(setup({ harnesses: { 'claude-code': claude, codex: tool('codex', true) } })).rejects.toBeInstanceOf(SetupStop);
     expect(printed).toContain('   1) claude-code  (suggested)\n     2) codex\n');
     expect(printed).toContain('"cursor" is not one of claude-code, codex.');
@@ -258,6 +258,7 @@ describe('agentsatwork setup', () => {
       engineer: 'codex codex-big',
       reviewer: 'codex codex-small',
       'test-engineer': 'codex codex-big',
+      'spec-reviewer': 'codex codex-small',
       interviewer: 'codex codex-big',
       learner: 'codex codex-small',
     });
@@ -282,7 +283,7 @@ describe('agentsatwork setup', () => {
     answers = [];
     await expect(setup()).rejects.toBeInstanceOf(SetupStop);
     expect(printed).not.toContain('Which agent tool');
-    expect(printed).toContain(' ✓ teampack          example version 1, 5 roles\n');
+    expect(printed).toContain(' ✓ teampack          example version 1, 6 roles\n');
   });
 
   it('offers to install a missing agent tool with its own installer, as the account, and checks it again', async () => {
@@ -317,7 +318,7 @@ describe('agentsatwork setup', () => {
     expect(printed).not.toContain(' ✓ programs');
     answers = ['no'];
     await expect(setup({ executor: bare, nodeVersion: '22.22.1', harnesses: { 'claude-code': tool('claude-code', false) } })).rejects.toThrow(
-      /gh is not installed[\s\S]*claude-code: the claude-code program is not on the PATH[\s\S]*The engineer, reviewer, test-engineer, interviewer, learner roles use it[\s\S]*Run setup again once they are installed\./,
+      /gh is not installed[\s\S]*claude-code: the claude-code program is not on the PATH[\s\S]*The engineer, reviewer, test-engineer, spec-reviewer, interviewer, learner roles use it[\s\S]*Run setup again once they are installed\./,
     );
   });
 

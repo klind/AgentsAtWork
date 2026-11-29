@@ -43,6 +43,12 @@ roles:
     max_turns: 80
     timeout_min: 20
     skills: []
+  spec-reviewer:               # reviews every issue before it becomes a job; required, read-only
+    harness: claude-code
+    model: claude-haiku-5-5    # a small model is enough for this check
+    max_turns: 30
+    timeout_min: 10
+    skills: []
   interviewer:                 # the dashboard's interviews; leave it out to turn them off
     harness: claude-code       # a harness that can continue a session
     model: claude-opus-5-5
@@ -154,6 +160,7 @@ refuses to load.
 | `recover` | job, branch, regrounding, task | |
 | `triage` | job, branch, spec, reason, history, sessions, transcripts_dir, links, pull_request, person_actions | reason, person_actions |
 | `learn` | comments, standards, turned_down, open_rules | all four; the file is required only with a `teampack_repo` |
+| `spec_review` | repo, base_branch, spec, answer_shape | spec, answer_shape |
 
 A value is put in as it is and is not searched for placeholders itself.
 
@@ -240,6 +247,39 @@ the file it goes in and the comments it rests on; keep its shape as the example 
 The runtime checks every answer in code: a rule needs comments from at least two different pull
 requests, and a proposal may only add a new `.md` file under `standards/` or add lines at the end of
 one.
+
+### The spec reviewer
+
+Every issue is reviewed before it becomes a job, on a role of its own, `spec-reviewer`, with
+`agents/spec-reviewer.md` and `prompts/phases/spec_review.md`. All three are required, and the agent
+file must say `read_only: true`. It is not in `phases`: it runs at intake, before there is a job.
+
+The review asks one question: can the agents build this work and prove it works with what they will
+have? A job's sessions have the repository, the files attached to the issue, and the tools the
+repository installs. They have no internet, no outside service or API, no key or secret, and no
+person who can do a step for them while the job runs. An issue whose work, or whose proof, needs one
+of those is refused, with a comment that says what is missing, why, and how a person supplies it:
+attach it to the issue, add it to the repository, or move that part to a follow-up issue. A step
+after the merge is not refused.
+
+The session reads the issue as the job would get it (`{{spec}}`), with its attachments in
+`.agent/attachments/`, in a read-only checkout of `{{repo}}` on `{{base_branch}}`. It runs on the
+logins of the person the job would run for, and without the web. Its answer is one JSON object,
+which the runtime describes to it as `{{answer_shape}}`; keep that placeholder in. An answer that
+cannot be read is asked for once more in the same session; a second one that cannot be read, or a
+session that fails, refuses the issue and says the review gave no answer. Assigning the coder to the
+issue again then reviews it again.
+
+A text is reviewed once: the verdict is kept with a fingerprint of the issue's title and text, and
+its parent's for a sub-issue, so reading the issue every minute costs nothing more. A refused text
+stays refused, whatever changed in the repository: the refusal tells the person to edit the issue.
+Edit the issue and the new text is reviewed; a review under way of the old text is stopped and thrown away. An
+accepted review is the job's first session, counted in its cost and budget and shown on its
+Sessions tab. A refused one counts on the People page, as interviews do.
+
+Since the review cannot see what a session would reach, say plainly in your agent files that no
+session has the internet, so the engineer and the reviewers never plan on it either. The example
+teampack's `engineer.md` and `reviewer.md` do.
 
 ### The interviewer
 

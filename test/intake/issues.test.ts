@@ -7,7 +7,9 @@ import { ForgeError, type ForgeAdapter, type PullRequestStatus } from '../../src
 import type { HarnessAdapter } from '../../src/adapters/harness/harness.js';
 import type { Attachment, Issue, IssueRef, SubIssue, TrackerAdapter } from '../../src/adapters/tracker/tracker.js';
 import { issueSpec, scanIssues, subIssueSpec, syncIssues, type IssueDeps } from '../../src/runtime/intake/issues.js';
+import { createSpecReviews, fingerprintOf, type ReviewInput, type ReviewOutcome, type Reviewer, type SpecReviewGate, type SpecReviews } from '../../src/runtime/intake/spec-review.js';
 import { silentLogger } from '../../src/runtime/log.js';
+import { SpecReviewStore } from '../../src/runtime/store/spec-review-store.js';
 import { parseSpec } from '../../src/runtime/spec/spec.js';
 import { Scenario } from '../support/scenario.js';
 
@@ -44,6 +46,15 @@ const sub = (overrides: Partial<SubIssue> = {}): SubIssue => ({
  * `blockers`, and `files` hold each issue's sub-issues, blockers, and attachments; `contents` what
  * each attachment's address serves, or `fail` for a download that fails for now.
  */
+/** A spec review that says ok at once, for the tests that are not about the review. */
+const PASSING: SpecReviewGate = {
+  busy: async () => false,
+  check: async () => ({ verdict: 'ok', reviewId: 'passing' }),
+  refusalSent: async () => {},
+  accept: async () => {},
+  acceptLeftOver: async () => {},
+};
+
 function fakeTracker(assigned: Record<string, Issue[]>) {
   const states = new Map<number, 'open' | 'closed'>();
   const labels = new Map<number, string[]>();
@@ -191,6 +202,7 @@ describe('issue intake and sync', () => {
     attachments: LIMITS,
     dryRun: false,
     logger: silentLogger,
+    specReviews: PASSING,
     ...more,
   });
   /** Put the job in a state directly, as the state machine would have. */
@@ -235,6 +247,166 @@ describe('issue intake and sync', () => {
     expect(await scenario.store.list()).toEqual([]);
     expect(writes).toEqual([expect.stringContaining('comment acme/api#12: AgentsAtWork cannot take this issue:'), 'unassign acme/api#12 klind']);
     expect(writes[0]).toContain('assign @klind to it again');
+  });
+
+  describe('the spec review before an issue becomes a job', () => {
+    let reviews: SpecReviewStore;
+    let calls: ReviewInput[];
+    let answer: ReviewOutcome;
+    /** While true, a review runs until it is aborted. */
+    let hold: boolean;
+    let gate: SpecReviews;
+
+    /** A review that books one run of a session, then gives `answer`. */
+    const reviewer: Reviewer = async (input, signal) => {
+      calls.push(input);
+      const n = calls.length;
+      const transcriptPath = join(root, `review-${n}.jsonl`);
+      await reviews.startRun({ reviewId: input.review.id, person: input.review.person, label: 'spec-review', harness: 'claude-code', sessionId: `s${n}`, transcriptPath });
+      if (hold && !signal.aborted) await new Promise((resolve) => signal.addEventListener('abort', resolve));
+      await reviews.endRun(transcriptPath, { sessionId: `s${n}`, isError: false, costUsd: 0.02, tokens: 100, turns: 3 });
+      return answer;
+    };
+    const scan = async (tracker: TrackerAdapter, more: Partial<IssueDeps> = {}) => {
+      await scanIssues(deps(tracker, { specReviews: gate, ...more }));
+      await gate.idle();
+    };
+
+    beforeEach(() => {
+      reviews = new SpecReviewStore(scenario.db);
+      calls = [];
+      answer = { status: 'ok' };
+      hold = false;
+      gate = createSpecReviews({ store: reviews, reviewer, logger: silentLogger });
+    });
+
+    it('makes the job once the review says ok, with the review as its first session', async () => {
+      const { tracker, writes } = fakeTracker({ 'acme/api': [issue()] });
+      await scan(tracker);
+      expect(await scenario.store.list()).toEqual([]);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]!.spec).toContain('Add `POST /tasks/:id/toggle`.');
+
+      await scan(tracker);
+      const [job] = await scenario.store.list();
+      expect(job).toMatchObject({ issueNumber: 12, person: 'kp@acme.example' });
+      expect(calls).toHaveLength(1);
+      expect(writes).toEqual([]);
+      // Counted in the job, and no longer on the People page.
+      expect(await scenario.store.sessions(job!.id)).toMatchObject([{ label: 'spec-review', role: 'spec-reviewer', costUsd: 0.02 }]);
+      expect(await reviews.spendByPerson(['2000-01-01T00:00:00Z'])).toEqual(new Map());
+    });
+
+    it('refuses the issue with what is missing, and says it again at no cost when the coder is assigned again', async () => {
+      answer = { status: 'refused', problems: ['Four real filings. The tests run the parser on them. Attach them to the issue.'] };
+      const { tracker, writes } = fakeTracker({ 'acme/api': [issue()] });
+      await scan(tracker);
+      await scan(tracker);
+      expect(await scenario.store.list()).toEqual([]);
+      expect(writes).toEqual([expect.stringContaining('- Four real filings. The tests run the parser on them. Attach them to the issue.'), 'unassign acme/api#12 klind']);
+      expect(writes[0]).toContain('The same text of an issue is never reviewed again');
+      // The refusal stays on the People page, as the person's spend.
+      expect((await reviews.spendByPerson(['2000-01-01T00:00:00Z'])).get('kp@acme.example')).toMatchObject([{ reviews: 1, sessions: 1, costUsd: 0.02 }]);
+
+      // The fake still lists the issue as assigned: that is the coder assigned again.
+      await scan(tracker);
+      expect(calls).toHaveLength(1);
+      expect(writes.filter((write) => write.startsWith('comment'))).toHaveLength(2);
+    });
+
+    it('refuses an issue whose review gave no answer, and reviews it again when the coder is assigned again', async () => {
+      answer = { status: 'failed', problems: ["AgentsAtWork's spec review of this issue gave no answer (the agent tool stopped with an error)."] };
+      const { tracker, writes } = fakeTracker({ 'acme/api': [issue()] });
+      await scan(tracker);
+      await scan(tracker);
+      expect(writes[0]).toContain('gave no answer');
+      expect(writes[0]).toContain('Assign @klind to it again to review it again.');
+      expect(calls).toHaveLength(1);
+
+      answer = { status: 'ok' };
+      await scan(tracker);
+      expect(calls).toHaveLength(2);
+      await scan(tracker);
+      expect(await scenario.store.list()).toHaveLength(1);
+    });
+
+    it('in dry run, reviews a text once however often the issue is read, and writes nothing', async () => {
+      answer = { status: 'refused', problems: ['A key. The tests call the service. Put fixtures in the issue.'] };
+      const { tracker, writes } = fakeTracker({ 'acme/api': [issue()] });
+      for (let round = 0; round < 3; round++) await scan(tracker, { dryRun: true });
+      expect(calls).toHaveLength(1);
+      expect(writes).toEqual([]);
+      expect(await scenario.store.list()).toEqual([]);
+    });
+
+    it('throws away the review of a text the issue no longer has, and reviews the new text', async () => {
+      hold = true;
+      const first = issue();
+      const assigned: Record<string, Issue[]> = { 'acme/api': [first] };
+      const { tracker } = fakeTracker(assigned);
+      await scanIssues(deps(tracker, { specReviews: gate }));
+      expect(calls).toHaveLength(1);
+      // Read again while it runs: nothing new starts.
+      await scanIssues(deps(tracker, { specReviews: gate }));
+      expect(calls).toHaveLength(1);
+
+      hold = false;
+      assigned['acme/api'] = [issue({ body: `${BLOCK}\nAdd \`POST /tasks/:id/toggle\`, and a test.\n` })];
+      await scan(tracker);
+      expect(calls).toHaveLength(2);
+      expect(calls[1]!.spec).toContain('and a test');
+      expect(await reviews.of('acme/api', 12, fingerprintOf(first))).toBeNull();
+      await scan(tracker);
+      expect(await scenario.store.list()).toHaveLength(1);
+    });
+
+    it('runs a review again that a restart cut off', async () => {
+      hold = true;
+      const { tracker } = fakeTracker({ 'acme/api': [issue()] });
+      await scanIssues(deps(tracker, { specReviews: gate }));
+      gate.abortAll();
+      await gate.idle();
+      await reviews.closeInterruptedRuns();
+
+      // The runtime starts again: a new gate, the same store.
+      hold = false;
+      gate = createSpecReviews({ store: reviews, reviewer, logger: silentLogger });
+      await scan(tracker);
+      expect(calls).toHaveLength(2);
+      await scan(tracker);
+      const [job] = await scenario.store.list();
+      expect((await scenario.store.sessions(job!.id)).map((run) => run.errorKind)).toEqual([null, null]);
+    });
+
+    it("takes over a review whose runtime is gone, and leaves one whose runtime is there", async () => {
+      const elsewhere = new SpecReviewStore(scenario.db, { runnerId: 'other:/root' });
+      const fingerprint = fingerprintOf(issue());
+      const theirs = await elsewhere.start({ repo: 'acme/api', issueNumber: 12, fingerprint, person: 'kp@acme.example' });
+      await elsewhere.startRun({ reviewId: theirs!.id, person: 'kp@acme.example', label: 'spec-review', harness: 'claude-code', sessionId: 'gone', transcriptPath: join(root, 'gone.jsonl') });
+      // A second start of the same text, as by a runtime scanning the same issue, starts nothing.
+      expect(await reviews.start({ repo: 'acme/api', issueNumber: 12, fingerprint, person: 'kp@acme.example' })).toBeNull();
+      const { tracker } = fakeTracker({ 'acme/api': [issue()] });
+      await scan(tracker);
+      expect(calls).toEqual([]);
+
+      await scenario.db.updateTable('spec_reviews').set({ lease_until: '2000-01-01T00:00:00Z' }).execute();
+      await scan(tracker);
+      expect(calls).toHaveLength(1);
+      await scan(tracker);
+      // The gone runtime's run is closed, so the job is not sent to session recovery for it.
+      const [job] = await scenario.store.list();
+      expect((await scenario.store.sessions(job!.id)).map((run) => [run.sessionId, run.endedAt === null, run.errorKind])).toEqual([
+        ['gone', false, 'interrupted'],
+        ['s1', false, null],
+      ]);
+    });
+
+    it('keeps the same review of a sub-issue when a sibling starts being built', () => {
+      const parentIssue = issue({ number: 20, title: 'Tasks' });
+      expect(fingerprintOf(sub(), parentIssue)).toBe(fingerprintOf(sub(), parentIssue));
+      expect(fingerprintOf(sub(), parentIssue)).not.toBe(fingerprintOf(sub({ body: 'Something else.' }), parentIssue));
+      expect(fingerprintOf(sub(), parentIssue)).not.toBe(fingerprintOf(sub(), { ...parentIssue, body: 'Other background.' }));
+    });
   });
 
   describe('whose agent logins run the job', () => {

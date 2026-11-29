@@ -10,6 +10,7 @@ import type { Config } from '../../src/runtime/config/config.js';
 import { createDashboard, type DashboardDeps } from '../../src/runtime/dashboard/server.js';
 import { silentLogger } from '../../src/runtime/log.js';
 import { InterviewStore } from '../../src/runtime/store/interview-store.js';
+import { SpecReviewStore } from '../../src/runtime/store/spec-review-store.js';
 import { BUILT_PAGE, fakeDashboardBuild } from '../support/dashboard-build.js';
 import { TO_AWAITING_CI } from '../support/drive.js';
 import { Scenario } from '../support/scenario.js';
@@ -40,7 +41,7 @@ afterEach(() => scenario.close());
 
 /** A dashboard over the scenario's store, listening on a free port, and a way to call it. */
 async function serve(changes: Partial<DashboardDeps> = {}) {
-  const server = createDashboard({ config: CONFIG, store: scenario.store, interviews: new InterviewStore(scenario.db), interviewsOn: () => true, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', dashboardDir: fakeDashboardBuild(), ...changes });
+  const server = createDashboard({ config: CONFIG, store: scenario.store, interviews: new InterviewStore(scenario.db), specReviews: new SpecReviewStore(scenario.db), interviewsOn: () => true, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', dashboardDir: fakeDashboardBuild(), ...changes });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
   const call = async (path: string, method = 'GET', payload?: unknown) => {

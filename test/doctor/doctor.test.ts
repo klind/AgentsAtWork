@@ -317,7 +317,7 @@ describe('doctor', () => {
       'no STOP file',
       `database ${join(root, 'state', 'db.sqlite')} (not there yet, start creates it)`,
       'notifications are off',
-      'example version 1: 5 roles, every agent file, skill, and prompt found',
+      'example version 1: 6 roles, every agent file, skill, and prompt found',
       'sample node: a node project, for greenfield jobs on that stack',
       'command_env: PATH, all set',
       'session_env: PATH, HOME, all set',

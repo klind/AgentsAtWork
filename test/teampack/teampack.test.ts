@@ -37,12 +37,13 @@ function files(path: string): string | undefined {
   if (path.endsWith('prompts/phases/slice.md')) return 'Write {{slice}} in {{folders}}\n';
   if (path.endsWith('prompts/phases/migrate.md')) return 'Migrate: {{situation}}\n';
   if (path.endsWith('prompts/phases/triage.md')) return 'Explain: {{reason}}\n\n{{person_actions}}\n';
+  if (path.endsWith('prompts/phases/spec_review.md')) return 'Review the issue: {{spec}}\n\nAnswer: {{answer_shape}}\n';
   if (path.endsWith('prompts/phases/learn.md')) return 'Learn from {{comments}}, into {{standards}}, not {{turned_down}}, not {{open_rules}}\n';
   const skill = /\/skills\/(.+)\/SKILL\.md$/.exec(path)?.[1];
   if (skill !== undefined) return `---\nname: ${skill}\ndescription: Do the ${skill} task.\n---\n\nHow to do it.\n`;
   const role = /\/agents\/(.+)\.md$/.exec(path)?.[1];
   if (role === undefined) return 'a prompt\n';
-  return `---\nname: ${role}\ndescription: The ${role}.\nread_only: ${role === 'reviewer' || role === 'learner'}\n---\n\nYou are the ${role}.\n`;
+  return `---\nname: ${role}\ndescription: The ${role}.\nread_only: ${role === 'reviewer' || role === 'learner' || role === 'spec-reviewer'}\n---\n\nYou are the ${role}.\n`;
 }
 
 /** Validate without touching the disk. `read` stands in for the files of the teampack. */
@@ -62,7 +63,7 @@ describe('the example teampack', () => {
   it('loads from its folder, agent and skill files included', () => {
     expect(teampack.name).toBe('example');
     expect(teampack.file).toBe(`${EXAMPLE}/teampack.yaml`);
-    expect(Object.keys(teampack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer', 'interviewer', 'learner']);
+    expect(Object.keys(teampack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer', 'spec-reviewer', 'interviewer', 'learner']);
     expect(teampack.roles.learner!.readOnly).toBe(true);
     expect(teampack.roles.interviewer!.readOnly).toBe(false);
     expect(teampack.learn).toContain('{{comments}}');
@@ -268,7 +269,7 @@ describe('a wrong teampack refuses to load', () => {
   });
 
   it('wants the review prompt to hand over what to review and the earlier findings, and the fix prompt the findings to answer', () => {
-    const read = (path: string) => (path.includes('prompts/phases/') && !path.endsWith('learn.md') ? 'Do the work for {{job}}.\n' : files(path));
+    const read = (path: string) => (path.includes('prompts/phases/') && !path.endsWith('learn.md') && !path.endsWith('spec_review.md') ? 'Do the work for {{job}}.\n' : files(path));
     expect(problems(TEXT, read)).toEqual([
       `(prompts): ${DIR}/prompts/phases/implement.md does not use {{test_runs}}, which the implement prompt must hand to the agent`,
       `(prompts): ${DIR}/prompts/phases/build_repair.md does not use {{test_runs}}, which the build_repair prompt must hand to the agent`,
@@ -295,6 +296,20 @@ describe('a wrong teampack refuses to load', () => {
       `(prompts): ${DIR}/prompts/phases/migrate.md does not use {{situation}}, which the migrate prompt must hand to the agent`,
       `(prompts): ${DIR}/prompts/phases/triage.md does not use {{reason}}, which the triage prompt must hand to the agent`,
       `(prompts): ${DIR}/prompts/phases/triage.md does not use {{person_actions}}, which the triage prompt must hand to the agent`,
+    ]);
+  });
+
+  it('wants a read-only spec reviewer, and the spec review prompt to hand over the spec and the answer shape', () => {
+    const withoutRole = TEXT.replace(/ {2}# Reads every issue[\s\S]*?skills: \[\]\n/, '');
+    expect(problems(withoutRole)).toEqual([
+      'roles: no spec-reviewer role; every issue is reviewed by it before it becomes a job, so the teampack needs a read-only spec-reviewer role and agents/spec-reviewer.md',
+    ]);
+    const writes = (path: string) => (path.endsWith('agents/spec-reviewer.md') ? '---\nname: spec-reviewer\ndescription: Reads issues.\nread_only: false\n---\n\nYou read.\n' : files(path));
+    expect(problems(TEXT, writes)).toEqual(['roles.spec-reviewer: may change files; the spec-reviewer only reads, so its agent file must say read_only: true']);
+    const bare = (path: string) => (path.endsWith('spec_review.md') ? 'Review {{repo}}.\n' : files(path));
+    expect(problems(TEXT, bare)).toEqual([
+      `(prompts): ${DIR}/prompts/phases/spec_review.md does not use {{spec}}, which the spec_review prompt must hand to the agent`,
+      `(prompts): ${DIR}/prompts/phases/spec_review.md does not use {{answer_shape}}, which the spec_review prompt must hand to the agent`,
     ]);
   });
 

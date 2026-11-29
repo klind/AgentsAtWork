@@ -12,6 +12,7 @@ import { createInterviewRunner, interviewDir, pathsOf } from '../../src/runtime/
 import { CHECK_DONE, INTERVIEWS_OFF, MAX_ISSUE_CHARS, issueOf } from '../../src/runtime/interviews/text.js';
 import { silentLogger } from '../../src/runtime/log.js';
 import { InterviewStore, type Interview } from '../../src/runtime/store/interview-store.js';
+import { SpecReviewStore } from '../../src/runtime/store/spec-review-store.js';
 import { loadTeampack, type Teampack } from '../../src/runtime/teampack/teampack.js';
 import { fakeDashboardBuild } from '../support/dashboard-build.js';
 import { Scenario } from '../support/scenario.js';
@@ -276,6 +277,7 @@ describe('the interviews API', () => {
       config: changes.config ?? config(),
       store: scenario.store,
       interviews: store,
+      specReviews: new SpecReviewStore(scenario.db),
       interviewsOn: () => changes.on ?? true,
       logger: silentLogger,
       jobView: { runtimeRoot: '/nowhere', harnesses: {} },

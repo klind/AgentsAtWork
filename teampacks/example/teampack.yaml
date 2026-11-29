@@ -28,6 +28,14 @@ roles:
     max_turns: 120
     timeout_min: 30
     skills: []
+  # Reads every issue before it becomes a job, and refuses one whose work needs the internet, an
+  # outside service, a key, or a person's step. Required, and read-only. A small model does it well.
+  spec-reviewer:
+    harness: claude-code
+    model: claude-haiku-5-5
+    max_turns: 30
+    timeout_min: 10
+    skills: []
   # The interviews on the dashboard: a person uploads a PRD and is interviewed on it, and the TRD
   # it leads to is filed as an issue. Leave this role and agents/interviewer.md out to turn the
   # interviews off. Each of a person's messages is one run of the session, so the limits are per

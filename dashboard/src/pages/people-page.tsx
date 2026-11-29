@@ -115,7 +115,8 @@ function Window({ window }: { window: SpendWindow }) {
       </div>
       <div className="text-xs text-muted-foreground">
         {plural(window.jobs, 'job', 'jobs')}
-        {window.interviews > 0 && `, ${plural(window.interviews, 'interview', 'interviews')}`}, {plural(window.sessions, 'session', 'sessions')}
+        {window.interviews > 0 && `, ${plural(window.interviews, 'interview', 'interviews')}`}
+        {window.issueReviews > 0 && `, ${plural(window.issueReviews, 'issue review', 'issue reviews')}`}, {plural(window.sessions, 'session', 'sessions')}
       </div>
     </div>
   );

@@ -63,6 +63,9 @@ export interface TeampackOptions {
 /** The role the teampack learning job's session runs on. */
 export const LEARNER_ROLE = 'learner';
 
+/** The role the spec review at intake runs on (DESIGN.md section 14, item 12). Required, and read-only. */
+export const SPEC_REVIEWER_ROLE = 'spec-reviewer';
+
 /** The role the dashboard's interviews run on (DESIGN.md section 14, item 122). */
 export const INTERVIEWER_ROLE = 'interviewer';
 
@@ -144,6 +147,15 @@ export function parseTeampack(text: string, dir: string, read: ReadTeampackFile 
   const interviewer = roleMap[INTERVIEWER_ROLE];
   if (interviewer !== undefined && interviewer.readOnly) {
     root.section('roles')?.problem(INTERVIEWER_ROLE, `is read-only; the ${INTERVIEWER_ROLE} writes the TRD, so its agent file must say read_only: false`);
+  }
+  // Every issue is reviewed by this role before it becomes a job (DESIGN.md section 14, item 12):
+  // it must be there, and it only reads.
+  const specReviewer = roleMap[SPEC_REVIEWER_ROLE];
+  if (root.has('roles') && specReviewer === undefined) {
+    root.problem('roles', `no ${SPEC_REVIEWER_ROLE} role; every issue is reviewed by it before it becomes a job, so the teampack needs a read-only ${SPEC_REVIEWER_ROLE} role and agents/${SPEC_REVIEWER_ROLE}.md`);
+  }
+  if (specReviewer !== undefined && !specReviewer.readOnly) {
+    root.section('roles')?.problem(SPEC_REVIEWER_ROLE, `may change files; the ${SPEC_REVIEWER_ROLE} only reads, so its agent file must say read_only: true`);
   }
   const routeList = routes(root, known);
   const { counters, budget } = caps(root);

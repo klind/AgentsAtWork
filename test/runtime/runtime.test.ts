@@ -235,7 +235,7 @@ describe('the runtime process', () => {
     // Dana opened it, and has a Claude Code token, the tool every role of the example teampack uses.
     await mkdir(join(root, 'people', 'dana@acme.example', 'claude-code'), { recursive: true });
     await writeFile(join(root, 'people', 'dana@acme.example', 'claude-code', 'token'), 'a-token\n', { mode: 0o600 });
-    runtime = await startRuntime(config(), { logger: silentLogger, tickMs: 5, effects: dryRunExecutor, forge: {} as ForgeAdapter, tracker });
+    runtime = await startRuntime(config(), { logger: silentLogger, tickMs: 5, issuePollMs: 5, effects: dryRunExecutor, forge: {} as ForgeAdapter, tracker, specReviewer: async () => ({ status: 'ok' }) });
 
     await until(async () => (await runtime!.store.list()).length === 1);
     const [job] = await runtime!.store.list();

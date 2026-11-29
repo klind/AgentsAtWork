@@ -311,7 +311,63 @@ export interface InterviewRunsTable {
   model: string | null;
 }
 
+/**
+ * The spec review of an issue before it becomes a job (DESIGN.md section 14, item 12): one row per
+ * text of the issue reviewed, found again by its fingerprint, so the same text is never paid for twice.
+ */
+export interface SpecReviewsTable {
+  id: string;
+  repo: string;
+  issue_number: number;
+  /**
+   * Of what the issue says: its title and text, and its parent's for a sub-issue. The text links to
+   * each attachment, so a new upload is a new text. The list of sibling sub-issues is left out: a
+   * sibling's job starting does not change what this issue asks for.
+   */
+  fingerprint: string;
+  /** The email of the person whose logins it runs on, in lower case. */
+  person: string;
+  /** `running`, then `ok`, `refused` (the spec reviewer refused it), or `failed` (no answer). */
+  status: string;
+  /** The refusal's lines, as JSON, for `refused` and `failed`. */
+  problems: string | null;
+  /** When the refusal was written on the issue and the coder taken off it; null in dry run. */
+  refusal_sent_at: string | null;
+  /** The job the issue became, once accepted: its review runs were moved into the job's sessions then. */
+  job_id: string | null;
+  runner_id: string | null;
+  lease_until: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * One row per run of a spec review's session: the review, and its one more ask when the answer could
+ * not be read. A run of a review that became a job is moved into `sessions`; what is left here is
+ * spent on issues that never became a job, counted on the People page.
+ */
+export interface SpecReviewRunsTable {
+  seq: Generated<number>;
+  review_id: string;
+  person: string;
+  /** `spec-review` or `spec-review-retry`. */
+  label: string;
+  harness: string;
+  session_id: string;
+  transcript_path: string;
+  started_at: string;
+  ended_at: string | null;
+  is_error: number | null;
+  error_kind: string | null;
+  cost_usd: number | null;
+  tokens: number | null;
+  turns: Generated<number>;
+  model: string | null;
+}
+
 export interface Database {
+  spec_reviews: SpecReviewsTable;
+  spec_review_runs: SpecReviewRunsTable;
   interviews: InterviewsTable;
   interview_messages: InterviewMessagesTable;
   interview_runs: InterviewRunsTable;

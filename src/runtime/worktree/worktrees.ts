@@ -106,12 +106,14 @@ export class Worktrees {
   /**
    * A checkout of the repository's base branch at `path`, on no branch, for an interview about a
    * change to existing code (DESIGN.md section 14, item 122, decision (p)): the interviewer reads it,
-   * and nothing in it is ever committed or pushed. Safe to run again: a checkout already there is kept.
+   * and nothing in it is ever committed or pushed. The spec review at intake reads one the same way
+   * (DESIGN.md section 14, item 12). Safe to run again: a checkout already there is kept. Answers the
+   * name of the base branch.
    */
-  async checkout(repo: string, path: string): Promise<void> {
+  async checkout(repo: string, path: string): Promise<string> {
     const clone = this.clonePath(repo);
     const url = this.options.remoteUrl(repo);
-    await this.locked(clone, async () => {
+    return this.locked(clone, async () => {
       if (!existsSync(clone)) {
         mkdirSync(clone, { recursive: true });
         await git(clone, ['init', '--bare', '--quiet']);
@@ -119,9 +121,9 @@ export class Worktrees {
       }
       await git(clone, ['fetch', '--prune', '--quiet', url, '+refs/heads/*:refs/remotes/origin/*'], url);
       await git(clone, ['worktree', 'prune']);
+      const defaultBranch = await remoteDefaultBranch(clone, url, repo);
+      const { repoConfig } = await readRepoConfig(clone, repo, defaultBranch);
       if (!existsSync(path)) {
-        const defaultBranch = await remoteDefaultBranch(clone, url, repo);
-        const { repoConfig } = await readRepoConfig(clone, repo, defaultBranch);
         const base = `refs/remotes/origin/${repoConfig.baseBranch}`;
         if (!(await refExists(clone, base))) {
           throw new WorktreeError(`${repo} has no branch named ${repoConfig.baseBranch}, the base_branch its ${REPO_CONFIG_FILE} states on ${defaultBranch}`);
@@ -129,6 +131,7 @@ export class Worktrees {
         await git(clone, ['worktree', 'add', '--quiet', '--detach', path, base]);
       }
       mkdirSync(join(path, '.agent'), { recursive: true });
+      return repoConfig.baseBranch;
     });
   }
 

@@ -15,6 +15,7 @@ import { explanationText, triageOfPark } from '../park/told.js';
 import { ATTACHMENTS_DIR } from '../sessions/context.js';
 import { parseSpec, specHash } from '../spec/spec.js';
 import type { Job, JobStore } from '../store/job-store.js';
+import { fingerprintOf, type SpecReviewGate } from './spec-review.js';
 
 export interface IssueDeps {
   runtimeRoot: string;
@@ -44,6 +45,11 @@ export interface IssueDeps {
    * such an issue is the coder's, and runs on that person's logins.
    */
   interviews?: { personOfFiledIssue(repo: string, issueNumber: number): Promise<string | null> };
+  /**
+   * The spec review every issue gets before it becomes a job (DESIGN.md section 14, item 12): one
+   * that needs, to build or to prove the work, what no agent session can reach is refused.
+   */
+  specReviews: SpecReviewGate;
 }
 
 /**
@@ -292,6 +298,8 @@ async function take(deps: IssueDeps, repo: string, source: Source, assigned: boo
       const prepared = await prepareOrWait(deps, repo, source);
       if (prepared !== null && 'text' in prepared) await fileJob(deps.runtimeRoot, latest, prepared);
     }
+    // Should the runtime have stopped between making the job and moving its review over.
+    if (latest.endedAt === null) await deps.specReviews.acceptLeftOver(repo, issue.number, latest.id);
     return;
   }
 
@@ -307,26 +315,36 @@ async function take(deps: IssueDeps, repo: string, source: Source, assigned: boo
     once(deps, `no person ${repo}#${issue.number}`, `issue waits: ${who.wait}`, { repo, issue: issue.number });
     return;
   }
+  // A review of this text under way: nothing to do this round, and no attachment to download.
+  const fingerprint = fingerprintOf(issue, source.parent?.issue);
+  if (!('problems' in who) && (await deps.specReviews.busy(repo, issue.number, fingerprint))) return;
   const prepared = await prepareOrWait(deps, repo, source);
   if (prepared === null) return;
   // Every problem at once: who the job would run as, and what the issue says.
-  const problems = [...('problems' in who ? who.problems : []), ...('problems' in prepared ? prepared.problems : [])];
   if ('problems' in prepared || 'problems' in who) {
-    const body = [
-      'AgentsAtWork cannot take this issue:',
-      '',
-      ...problems.map((problem) => `- ${problem}`),
-      '',
-      `Fix the issue, then assign @${deps.coder} to it again.`,
-    ].join('\n');
-    await write(deps, 'issue refused', repo, issue.number, async () => {
-      await deps.tracker.comment(repo, issue.number, body);
-      if (assigned) await deps.tracker.unassign(repo, issue.number, deps.coder);
-    });
-    // A sub-issue is taken whoever is assigned, so the refusal is remembered until the coder is
-    // assigned again. Not in dry run, where the issue never heard of it.
-    if (source.parent && !deps.dryRun) await deps.store.issueRefused(repo, issue.number);
-    deps.logger.info('issue refused', { repo, issue: issue.number, problems });
+    await refuse(deps, repo, source, assigned, [...('problems' in who ? who.problems : []), ...('problems' in prepared ? prepared.problems : [])]);
+    return;
+  }
+
+  // The spec review (DESIGN.md section 14, item 12): the issue becomes a job only once it says ok.
+  const reviewed = await deps.specReviews.check({ repo, issueNumber: issue.number, fingerprint, person: who.email, spec: prepared.text, files: prepared.files });
+  if (reviewed.verdict === 'wait') return;
+  if (reviewed.verdict === 'refuse') {
+    // The verdict is kept for this text (decided 2026-11-29): a file added to the repository does
+    // not change it, so the person is told to change the issue itself.
+    await refuse(
+      deps,
+      repo,
+      source,
+      assigned,
+      reviewed.problems,
+      reviewed.noAnswer
+        ? `Assign @${deps.coder} to it again to review it again.`
+        : `The same text of an issue is never reviewed again, so assigning @${deps.coder} again without changing the issue gets this answer again. Edit the issue: attach what is missing, or say where it now is in the repository, or move that part to a follow-up issue. Then assign @${deps.coder} to it again.`,
+    );
+    // Kept only once the issue heard of it: assigning the coder again is then the retry. Not in dry
+    // run, where the issue never heard of it and stays assigned; the answer is kept, and paid once.
+    if (!deps.dryRun) await deps.specReviews.refusalSent(reviewed.reviewId);
     return;
   }
 
@@ -346,6 +364,8 @@ async function take(deps: IssueDeps, repo: string, source: Source, assigned: boo
     person: who.email,
     title: parsed.title,
   });
+  // The review is the job's first session, counted in its cost and budget.
+  await deps.specReviews.accept(reviewed.reviewId, job.id);
   await fileJob(deps.runtimeRoot, job, prepared);
   await deps.store.refusalCleared(repo, issue.number);
   deps.logger.info('issue accepted', {
@@ -356,6 +376,23 @@ async function take(deps: IssueDeps, repo: string, source: Source, assigned: boo
     job: job.name,
     jobId: job.id,
   });
+}
+
+/**
+ * Refuse an issue: one comment that lists every problem, and the coder taken off it, so assigning it
+ * again is the retry.
+ */
+async function refuse(deps: IssueDeps, repo: string, source: Source, assigned: boolean, problems: readonly string[], closing = `Fix the issue, then assign @${deps.coder} to it again.`): Promise<void> {
+  const issue = source.issue;
+  const body = ['AgentsAtWork cannot take this issue:', '', ...problems.map((problem) => `- ${problem}`), '', closing].join('\n');
+  await write(deps, 'issue refused', repo, issue.number, async () => {
+    await deps.tracker.comment(repo, issue.number, body);
+    if (assigned) await deps.tracker.unassign(repo, issue.number, deps.coder);
+  });
+  // A sub-issue is taken whoever is assigned, so the refusal is remembered until the coder is
+  // assigned again. Not in dry run, where the issue never heard of it.
+  if (source.parent && !deps.dryRun) await deps.store.issueRefused(repo, issue.number);
+  deps.logger.info('issue refused', { repo, issue: issue.number, problems });
 }
 
 /**
