@@ -1,3 +1,4 @@
+import { Prose } from '@/components/prose';
 import { webUrl } from '@/lib/format';
 import type { TriageDetail } from '@/lib/ledger';
 
@@ -10,8 +11,12 @@ export function Explanation({ detail }: { detail: TriageDetail }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <div>
-        <div className="font-semibold">{triage.headline}</div>
-        <p className="mt-1 whitespace-pre-wrap leading-relaxed text-muted-foreground">{triage.summary}</p>
+        <div className="font-semibold">
+          <Prose text={triage.headline} />
+        </div>
+        <p className="mt-1 whitespace-pre-wrap leading-relaxed text-muted-foreground">
+          <Prose text={triage.summary} />
+        </p>
       </div>
       {(triage.steps ?? []).length > 0 && (
         <ol className="flex flex-col gap-3">
@@ -20,8 +25,12 @@ export function Explanation({ detail }: { detail: TriageDetail }) {
               <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{index + 1}</span>
               <div className="min-w-0 flex-1 pt-0.5">
                 <span className="text-muted-foreground">{step.kind === 'option' ? (step.recommended ? 'Recommended: ' : 'Or: ') : step.kind === 'check' ? 'Check: ' : ''}</span>
-                <span className="font-medium">{step.title}</span>
-                <span>. {step.text}</span>
+                <span className="font-medium">
+                  <Prose text={step.title} />
+                </span>
+                <span>
+                  . <Prose text={step.text} />
+                </span>
                 {step.commands && step.commands.length > 0 && <pre className="mt-2 overflow-x-auto rounded-md border bg-muted px-3 py-2 font-mono text-xs">{step.commands.join('\n')}</pre>}
                 {(step.links ?? []).map((link) => {
                   const href = webUrl(link.url);

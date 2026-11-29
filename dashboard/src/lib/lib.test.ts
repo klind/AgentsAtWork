@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Finding, LedgerEntry } from './api';
+import { codeSpans } from './code-spans';
 import { splitDiff } from './diff';
 import { span, took } from './format';
 import { timeSplit } from './time-split';
@@ -189,6 +190,18 @@ describe('took', () => {
 
   it('counts to now for a job that has not ended', () => {
     expect(took(start, null, Date.parse('2026-11-29T10:30:00Z'))).toBe('30 min');
+  });
+});
+
+describe('code spans', () => {
+  it('takes the backticks off a code span and keeps a lone backtick as written', () => {
+    expect(codeSpans('No filings under `tests/fixtures/`. See `a.ts`')).toEqual([
+      { code: false, text: 'No filings under ' },
+      { code: true, text: 'tests/fixtures/' },
+      { code: false, text: '. See ' },
+      { code: true, text: 'a.ts' },
+    ]);
+    expect(codeSpans('one ` alone')).toEqual([{ code: false, text: 'one ` alone' }]);
   });
 });
 

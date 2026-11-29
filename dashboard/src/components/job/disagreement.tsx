@@ -1,3 +1,4 @@
+import { Prose } from '@/components/prose';
 import type { Finding } from '@/lib/api';
 
 /**
@@ -13,18 +14,18 @@ export function Disagreement({ findings }: { findings: readonly Finding[] }) {
           <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">{index + 1}</span>
           <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-0.5">
             <div className="font-medium">
-              {finding.title} <span className="font-mono text-xs font-normal text-muted-foreground">{finding.id}</span>
+              <Prose text={finding.title} /> <span className="font-mono text-xs font-normal text-muted-foreground">{finding.id}</span>
             </div>
             {finding.answerReason && (
               <p className="leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 <span className="font-medium text-foreground">Engineer: </span>
-                {finding.answerReason}
+                <Prose text={finding.answerReason} />
               </p>
             )}
             {finding.reply && (
               <p className="leading-relaxed whitespace-pre-wrap text-muted-foreground">
                 <span className="font-medium text-foreground">Reviewer: </span>
-                {finding.reply}
+                <Prose text={finding.reply} />
               </p>
             )}
           </div>
