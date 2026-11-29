@@ -3,7 +3,7 @@
  * one queued, the park's explanation, and what each piece of work did. Ported from the page the
  * runtime embedded before (decided 2026-11-21 and 2026-11-22).
  */
-import type { LedgerEntry } from './api';
+import type { Finding, LedgerEntry } from './api';
 
 export interface TimelineGroup {
   change: LedgerEntry;
@@ -65,6 +65,30 @@ export function lastExplanation(ledger: readonly LedgerEntry[]): TriageDetail | 
     if (entry.kind === 'EffectExecuted' && entry.detail.kind === 'triage') return entry.detail as TriageDetail;
   }
   return null;
+}
+
+/**
+ * While a job waits because the engineer and the reviewer disagree, the findings they disagree on,
+ * in the order the runtime named them. The park's event says it was a disagreement, and the fix
+ * that parked it names the findings (`declinedAgain`). Null for any other park.
+ */
+export function disagreementOf(ledger: readonly LedgerEntry[], findings: readonly Finding[]): Finding[] | null {
+  let park = -1;
+  for (let i = ledger.length - 1; i >= 0; i -= 1) {
+    const entry = ledger[i]!;
+    if (entry.kind === 'Transition' && entry.to === 'NeedsHuman' && entry.from !== 'NeedsHuman') {
+      park = i;
+      break;
+    }
+  }
+  if (park < 0) return null;
+  const event = ledger[park]!.detail.event as Record<string, unknown> | undefined;
+  if (event?.about !== 'disagreement') return null;
+  const fix = ledger.slice(park + 1).find((entry) => entry.kind === 'EffectExecuted' && Array.isArray(entry.detail.declinedAgain));
+  if (!fix) return null;
+  const ids = (fix.detail.declinedAgain as unknown[]).map(String);
+  const named = ids.flatMap((id) => findings.filter((finding) => finding.id === id));
+  return named.length > 0 ? named : null;
 }
 
 /** Why a state change parked the job, from the event that moved it. */

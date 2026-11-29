@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { LedgerEntry } from './api';
+import type { Finding, LedgerEntry } from './api';
 import { splitDiff } from './diff';
 import { span, took } from './format';
 import { timeSplit } from './time-split';
-import { checkSaid, describedSaid, lastExplanation, timeline, workSaid } from './ledger';
+import { checkSaid, describedSaid, disagreementOf, lastExplanation, timeline, workSaid } from './ledger';
 import { settingGroups } from './settings';
 import { progressOf, stagesOf } from './stages';
 import { isWorking, stateName, stateTone } from './states';
@@ -189,6 +189,26 @@ describe('took', () => {
 
   it('counts to now for a job that has not ended', () => {
     expect(took(start, null, Date.parse('2026-11-29T10:30:00Z'))).toBe('30 min');
+  });
+});
+
+describe('a disagreement park', () => {
+  const finding = (id: string): Finding => ({
+    id, role: 'reviewer', round: 1, file: 'a.ts', line: null, severity: 'major', title: `title ${id}`, detail: '',
+    status: 'open', answer: 'declined', answerReason: `engineer ${id}`, declines: 2, reply: `reviewer ${id}`, followUp: null,
+  });
+  const findings = [finding('reviewer-1-1'), finding('reviewer-1-2'), finding('reviewer-1-3')];
+  const park = (about: string) => entry('Transition', { from: 'Fixing', to: 'NeedsHuman', detail: { event: { type: 'PersonNeeded', about, reason: 'long' } } });
+
+  it('names the findings the fix that parked the job declined again, in its order', () => {
+    const ledger = [park('disagreement'), entry('EffectExecuted', { detail: { kind: 'fix', declinedAgain: ['reviewer-1-3', 'reviewer-1-1'] } })];
+    expect(disagreementOf(ledger, findings)?.map((one) => one.id)).toEqual(['reviewer-1-3', 'reviewer-1-1']);
+  });
+
+  it('is nothing for another park, or for a disagreement from before the last park', () => {
+    expect(disagreementOf([park('cap'), entry('EffectExecuted', { detail: { declinedAgain: ['reviewer-1-1'] } })], findings)).toBeNull();
+    const earlier = [park('disagreement'), entry('EffectExecuted', { detail: { declinedAgain: ['reviewer-1-1'] } }), entry('Transition', { from: 'NeedsHuman', to: 'Fixing' }), park('cap')];
+    expect(disagreementOf(earlier, findings)).toBeNull();
   });
 });
 

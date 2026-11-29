@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { PageHeader } from '@/components/app-shell';
+import { Disagreement } from '@/components/job/disagreement';
 import { Explanation } from '@/components/job/explanation';
 import { FollowUps } from '@/components/job/follow-ups';
 import { Review } from '@/components/job/review';
@@ -18,7 +19,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePoll } from '@/hooks/use-poll';
 import { jobPath, type JobDetail } from '@/lib/api';
 import { ago, money, plural, time, tokens, webUrl } from '@/lib/format';
-import { lastExplanation } from '@/lib/ledger';
+import { disagreementOf, lastExplanation } from '@/lib/ledger';
 import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
 import { cn } from 'cn';
 
@@ -68,6 +69,9 @@ export function JobPage() {
 
   const { job, pullRequest } = data;
   const explanation = job.state === 'NeedsHuman' ? lastExplanation(data.ledger) : null;
+  const disagreed = job.state === 'NeedsHuman' ? disagreementOf(data.ledger, data.findings) : null;
+  // A disagreement's reason runs every finding together; the card names them one by one instead.
+  const parkedFor = disagreed ? `the engineer and the reviewer disagree on ${plural(disagreed.length, 'finding', 'findings')}` : job.reason;
   const pr = pullRequest ? webUrl(pullRequest.url) : null;
   
   return (
@@ -109,16 +113,17 @@ export function JobPage() {
           <StageBar job={job} ledger={data.ledger} />
         </div>
 
-        {job.reason && !explanation && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
+        {job.reason && !explanation && !disagreed && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
         {job.dryRunEnded && !job.reason && <Notice tone="warn">{DRY_RUN_ENDED}</Notice>}
 
-        {explanation && (
+        {(explanation || disagreed) && (
           <Card className="border-status-bad/40">
             <CardHeader>
-              <CardDescription className="text-status-bad">Needs a person{job.reason ? `: ${job.reason}` : ''}</CardDescription>
+              <CardDescription className="text-status-bad">Needs a person{parkedFor ? `: ${parkedFor}` : ''}</CardDescription>
             </CardHeader>
-            <CardContent>
-              <Explanation detail={explanation} />
+            <CardContent className="flex flex-col gap-5">
+              {disagreed && <Disagreement findings={disagreed} />}
+              {explanation && <Explanation detail={explanation} />}
             </CardContent>
           </Card>
         )}
