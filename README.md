@@ -208,4 +208,4 @@ CI runs all three, plus `npm run build`, on every push and pull request.
 
 ## License
 
-Apache-2.0.
+Apache-2.0, copyright 2026 Kristian Lind. See [LICENSE](LICENSE). If you redistribute AgentsAtWork or a work based on it, keep the [NOTICE](NOTICE) file with it, as the license requires.
