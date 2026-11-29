@@ -209,7 +209,8 @@ const buildBeforePush: Rule[] = [{ to: 'BuildGate' }];
 const specOrRepoAsks = ({ job, event }: Ctx<EventOf<'WorktreeReady'>>): boolean =>
   job.approvalRequired || event.approval === 'required';
 
-const SPECIFIC: Record<State, RuleMap> = {
+/** Each state's own rules, before the rules bound to groups of states are added (read by graph.ts). */
+export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
   Received: {
     PreflightPassed: [{ to: 'PreparingWorktree' }],
     PreflightFailed: [{ to: 'NeedsHuman', reason: ({ event }) => `preflight failed: ${event.reason}` }],

@@ -8,6 +8,7 @@ import { JobsPage } from '@/pages/jobs-page';
 import { PeoplePage } from '@/pages/people-page';
 import { SettingsPage } from '@/pages/settings-page';
 import { TeampackPage } from '@/pages/teampack-page';
+import { ArchitecturePage } from '@/pages/architecture-page';
 import './index.css';
 
 /**
@@ -26,6 +27,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="people" element={<PeoplePage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="teampack" element={<TeampackPage />} />
+            <Route path="architecture" element={<ArchitecturePage />} />
           </Route>
         </Routes>
       </BrowserRouter>

@@ -406,6 +406,17 @@ file in the folder by subfolder (`agents/`, `prompts/`, `standards/`, and so on)
 beside the page with its text; one over 256 KB shows its size only. Hidden files and folders, such
 as `.git`, are left out. The page reads `GET /teampack`.
 
+**Architecture**, under TeamPack, draws how a job flows: every state of the runtime's state machine
+as a box, and every transition as an arrow, read from the machine itself through `GET /machine`,
+so a state or loop added to the code shows up without anyone redrawing it. Dashed amber arrows are
+loops back, each bounded by a cap. A dot walks a sample job from the issue to the merge, with one
+review fix and one red check; play, pause, and step it with the buttons above the drawing. The
+parts of the system the current state uses (tracker, harness, teampack, stack, code host,
+database) light up above it. Click a state to see what it does and every rule that leaves it, with
+its guards and the cap it spends. Arrows into NeedsHuman and Cancelled show with "Show parks and
+cancels". A state the drawing does not place yet is drawn at the bottom with a warning; where each
+box sits, its words, and the tour live in `dashboard/src/lib/architecture.ts`.
+
 The same actions are JSON endpoints, behind the same token:
 
 | Endpoint | What it does |

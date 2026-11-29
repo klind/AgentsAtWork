@@ -55,7 +55,7 @@ describe('the built dashboard', () => {
   it('serves its page at every address the runtime links to', async () => {
     const { call, close } = await serve();
     try {
-      for (const path of ['/dashboard', '/dashboard/people', '/dashboard/settings', '/dashboard/jobs/1f0a9c2e-0000-4000-8000-000000000000']) {
+      for (const path of ['/dashboard', '/dashboard/people', '/dashboard/settings', '/dashboard/teampack', '/dashboard/architecture', '/dashboard/jobs/1f0a9c2e-0000-4000-8000-000000000000']) {
         expect(await call(path)).toMatchObject({ status: 200, text: BUILT_PAGE });
       }
     } finally {
@@ -128,6 +128,19 @@ describe('the settings page', () => {
       expect(answer.json.error).toContain(`cannot read the config file ${missing}`);
     } finally {
       await gone.close();
+    }
+  });
+});
+
+describe('the architecture page', () => {
+  it('answers the state machine as data', async () => {
+    const { call, close } = await serve();
+    try {
+      const answer = (await call('/machine')).json as { states: { name: string }[]; transitions: unknown[] };
+      expect(answer.states[0]!.name).toBe('Received');
+      expect(answer.transitions.length).toBeGreaterThan(100);
+    } finally {
+      await close();
     }
   });
 });

@@ -21,7 +21,7 @@ export default defineConfig(({ command }) => {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
     server: {
-      proxy: runtime ? { '^/(jobs|people|healthz)(/|$)': { target: runtime, changeOrigin: true } } : undefined,
+      proxy: runtime ? { '^/(jobs|people|settings|teampack|machine|healthz)(/|$)': { target: runtime, changeOrigin: true } } : undefined,
     },
     build: {
       outDir: 'dist',

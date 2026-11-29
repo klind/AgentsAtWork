@@ -7,6 +7,7 @@ import type { RateLimitWait } from '../../adapters/forge/github/calls.js';
 import { MAX_NOTE_CHARS, followUpIssue, unfixed } from '../followup/followup.js';
 import type { Config } from '../config/config.js';
 import type { JobEvent } from '../machine/events.js';
+import { machineGraph } from '../machine/graph.js';
 import type { Logger } from '../log.js';
 import { spendOf, type Spend } from '../sessions/spend.js';
 import { DuplicateSpecError, JobNotFoundError, type JobStore, type NewJob } from '../store/job-store.js';
@@ -130,6 +131,7 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
     case 'GET /dashboard/people':
     case 'GET /dashboard/settings':
     case 'GET /dashboard/teampack':
+    case 'GET /dashboard/architecture':
     case 'GET /dashboard/jobs/:id': {
       const page = dashboardPage(deps.dashboardDir);
       if (page === null) throw new RequestError(503, notBuilt(deps.dashboardDir));
@@ -157,6 +159,9 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
       return send(response, 200, settingsView(config));
     case 'GET /teampack':
       return send(response, 200, teampackView(config));
+    // The state machine as data, which the Architecture page draws (decided by Kristian, 2026-11-29).
+    case 'GET /machine':
+      return send(response, 200, machineGraph());
     case 'GET /jobs/:id': {
       const id = parts[1]!;
       const job = await store.get(id);
