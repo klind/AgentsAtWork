@@ -104,6 +104,48 @@ export class Worktrees {
   }
 
   /**
+   * A checkout of the repository's base branch at `path`, on no branch, for an interview about a
+   * change to existing code (DESIGN.md section 14, item 122, decision (p)): the interviewer reads it,
+   * and nothing in it is ever committed or pushed. Safe to run again: a checkout already there is kept.
+   */
+  async checkout(repo: string, path: string): Promise<void> {
+    const clone = this.clonePath(repo);
+    const url = this.options.remoteUrl(repo);
+    await this.locked(clone, async () => {
+      if (!existsSync(clone)) {
+        mkdirSync(clone, { recursive: true });
+        await git(clone, ['init', '--bare', '--quiet']);
+        writeFileSync(join(clone, 'info', 'exclude'), '.agent/\n');
+      }
+      await git(clone, ['fetch', '--prune', '--quiet', url, '+refs/heads/*:refs/remotes/origin/*'], url);
+      await git(clone, ['worktree', 'prune']);
+      if (!existsSync(path)) {
+        const defaultBranch = await remoteDefaultBranch(clone, url, repo);
+        const { repoConfig } = await readRepoConfig(clone, repo, defaultBranch);
+        const base = `refs/remotes/origin/${repoConfig.baseBranch}`;
+        if (!(await refExists(clone, base))) {
+          throw new WorktreeError(`${repo} has no branch named ${repoConfig.baseBranch}, the base_branch its ${REPO_CONFIG_FILE} states on ${defaultBranch}`);
+        }
+        await git(clone, ['worktree', 'add', '--quiet', '--detach', path, base]);
+      }
+      mkdirSync(join(path, '.agent'), { recursive: true });
+    });
+  }
+
+  /** Remove an interview's checkout, whatever is in it. Safe to run again. */
+  async removeCheckout(repo: string, path: string): Promise<void> {
+    const clone = this.clonePath(repo);
+    if (!existsSync(clone)) {
+      rmSync(path, { recursive: true, force: true });
+      return;
+    }
+    await this.locked(clone, async () => {
+      if (existsSync(path)) await git(clone, ['worktree', 'remove', '--force', '--force', path]);
+      await git(clone, ['worktree', 'prune']);
+    });
+  }
+
+  /**
    * Bring the clone's picture of the repository's branches up to date, for a job that already has
    * its worktree. The worktree sees the same branches, so its base branch is then as the code host
    * has it now.

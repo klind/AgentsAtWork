@@ -1,4 +1,4 @@
-import { Bot, ListTodo, Package, Settings, Users, Workflow } from 'lucide-react';
+import { Bot, ListTodo, MessagesSquare, Package, Settings, Users, Workflow } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { ThemeToggle } from '@/components/theme';
 import {
@@ -17,6 +17,8 @@ import {
 
 const PAGES = [
   { to: '/', label: 'Jobs', icon: ListTodo, end: false },
+  // Second, after Jobs (DESIGN.md section 14, item 122, decision (h)).
+  { to: '/interviews', label: 'Interviews', icon: MessagesSquare, end: false },
   { to: '/people', label: 'People', icon: Users, end: true },
   { to: '/settings', label: 'Settings', icon: Settings, end: true },
   { to: '/teampack', label: 'TeamPack', icon: Package, end: true },

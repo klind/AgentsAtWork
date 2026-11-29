@@ -244,7 +244,77 @@ export interface TeampackStateTable {
   failed_at: string | null;
 }
 
+/** One interview on the dashboard (DESIGN.md section 14, item 122). */
+export interface InterviewsTable {
+  id: string;
+  /** The email of the person it is for, in lower case, picked from the people list (decision (b)). */
+  person: string;
+  repo: string;
+  /** `greenfield` (something new, `interview.md`) or `brownfield` (a change, `plan.md`). */
+  flow: string;
+  /** The uploaded file's name, and its text as uploaded. */
+  prd_name: string;
+  prd: string;
+  /** The session the next or the last turn belongs to: `interview`, `check`, or `review` once the check has passed. */
+  step: string;
+  /** `working` (a turn is due or running), `waiting` (for the person), `failed` (the last turn failed), `filing`, or `filed`. */
+  status: string;
+  /** What the next turn sends: the person's message; null for the opening message of a new session. */
+  pending: string | null;
+  /** Why the last turn failed, while `status` is `failed`. */
+  error: string | null;
+  /** The TRD as the interviewer last wrote it. Null until it has. */
+  trd: string | null;
+  interview_session: string | null;
+  check_session: string | null;
+  /** The choices made at the "File the issue" button. Null until filed. */
+  auto_merge: number | null;
+  approval: string | null;
+  issue_number: number | null;
+  issue_url: string | null;
+  runner_id: string | null;
+  lease_until: string | null;
+  created_at: string;
+  updated_at: string;
+  filed_at: string | null;
+}
+
+/** One message of an interview's chat, oldest first. */
+export interface InterviewMessagesTable {
+  seq: Generated<number>;
+  interview_id: string;
+  at: string;
+  /** `person`, `interviewer`, `check`, or `runtime`. */
+  author: string;
+  text: string;
+}
+
+/** One row per run of an interview's sessions, kept when the interview is deleted (decision (n)). */
+export interface InterviewRunsTable {
+  seq: Generated<number>;
+  interview_id: string;
+  /** The email of the person whose logins it ran on, in lower case. */
+  person: string;
+  /** `interview` or `check`. */
+  label: string;
+  harness: string;
+  session_id: string;
+  transcript_path: string;
+  started_at: string;
+  ended_at: string | null;
+  is_error: number | null;
+  error_kind: string | null;
+  /** Of the session so far, as the tool reports it, like the `sessions` table. */
+  cost_usd: number | null;
+  tokens: number | null;
+  turns: Generated<number>;
+  model: string | null;
+}
+
 export interface Database {
+  interviews: InterviewsTable;
+  interview_messages: InterviewMessagesTable;
+  interview_runs: InterviewRunsTable;
   teampack_state: TeampackStateTable;
   red_bases: RedBasesTable;
   filed_issues: FiledIssuesTable;

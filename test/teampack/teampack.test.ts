@@ -62,8 +62,9 @@ describe('the example teampack', () => {
   it('loads from its folder, agent and skill files included', () => {
     expect(teampack.name).toBe('example');
     expect(teampack.file).toBe(`${EXAMPLE}/teampack.yaml`);
-    expect(Object.keys(teampack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer', 'learner']);
+    expect(Object.keys(teampack.roles)).toEqual(['engineer', 'reviewer', 'test-engineer', 'interviewer', 'learner']);
     expect(teampack.roles.learner!.readOnly).toBe(true);
+    expect(teampack.roles.interviewer!.readOnly).toBe(false);
     expect(teampack.learn).toContain('{{comments}}');
     expect(teampack.roles.reviewer).toMatchObject({
       harness: 'claude-code',
@@ -111,6 +112,20 @@ describe('the example teampack', () => {
     expect(teampack.policy).toEqual(DEFAULT_POLICY);
     expect(teampack.budget).toEqual({ job_hours: 6, job_cost_usd: 25, job_tokens: 8000000, job_turns: 1500 });
     expect(teampack.coverageTarget).toBe(75);
+  });
+});
+
+describe('the interviewer role', () => {
+  it('may be left out, which turns the dashboard\'s interviews off', () => {
+    const roles = TEXT.split('\n');
+    const at = roles.findIndex((line) => line === '  interviewer:');
+    const without = [...roles.slice(0, at), ...roles.slice(at + 6)].join('\n');
+    expect(parseTeampack(without, DIR, files).roles.interviewer).toBeUndefined();
+  });
+
+  it('may not be read-only, since it writes the TRD', () => {
+    const readOnly = (path: string) => (path.endsWith('/agents/interviewer.md') ? '---\nname: interviewer\ndescription: The interviewer.\nread_only: true\n---\n\nYou interview.\n' : files(path));
+    expect(problems(TEXT, readOnly)).toContain('roles.interviewer: is read-only; the interviewer writes the TRD, so its agent file must say read_only: false');
   });
 });
 

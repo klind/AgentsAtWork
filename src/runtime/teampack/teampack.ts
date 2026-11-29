@@ -63,6 +63,9 @@ export interface TeampackOptions {
 /** The role the teampack learning job's session runs on. */
 export const LEARNER_ROLE = 'learner';
 
+/** The role the dashboard's interviews run on (DESIGN.md section 14, item 122). */
+export const INTERVIEWER_ROLE = 'interviewer';
+
 export interface Skill {
   /** The one line that tells an agent when the skill applies. */
   description: string;
@@ -134,6 +137,13 @@ export function parseTeampack(text: string, dir: string, read: ReadTeampackFile 
   const triageRole = roleMap[phaseMap.triage];
   if (triageRole !== undefined && !triageRole.readOnly) {
     root.section('phases')?.problem('triage', `role ${phaseMap.triage} may change files; the triage must be given to a role whose agent file says read_only: true`);
+  }
+  // The dashboard's interviews run on this role (DESIGN.md section 14, item 122, decisions (r) and
+  // (aa)): a teampack without it has interviews off, and one with it may not make it read-only,
+  // since it writes the TRD.
+  const interviewer = roleMap[INTERVIEWER_ROLE];
+  if (interviewer !== undefined && interviewer.readOnly) {
+    root.section('roles')?.problem(INTERVIEWER_ROLE, `is read-only; the ${INTERVIEWER_ROLE} writes the TRD, so its agent file must say read_only: false`);
   }
   const routeList = routes(root, known);
   const { counters, budget } = caps(root);

@@ -28,6 +28,16 @@ roles:
     max_turns: 120
     timeout_min: 30
     skills: []
+  # The interviews on the dashboard: a person uploads a PRD and is interviewed on it, and the TRD
+  # it leads to is filed as an issue. Leave this role and agents/interviewer.md out to turn the
+  # interviews off. Each of a person's messages is one run of the session, so the limits are per
+  # message.
+  interviewer:
+    harness: claude-code
+    model: claude-opus-5-5
+    max_turns: 60
+    timeout_min: 15
+    skills: []
   # The teampack learning job's one session a week: it reads people's review comments and
   # proposes rules for standards/. Needed only when the runtime config names a teampack_repo.
   learner:

@@ -117,7 +117,7 @@ what each does.
 
 Setup asks which agent tool your team uses, from a numbered list of `claude-code`, `codex`, and
 `opencode` (type the number or the name), and then each role's model: the engineer, the reviewer,
-and the test-engineer. For Claude Code it suggests the example teampack's own models, and Enter takes
+the test-engineer, the interviewer (the dashboard's interviews), and the learner. For Claude Code it suggests the example teampack's own models, and Enter takes
 them. For Codex and OpenCode it suggests none, since
 which models work depends on your plan or provider; name them as the tool knows them (OpenCode's as
 `provider/model`), from the tool's own list of models.

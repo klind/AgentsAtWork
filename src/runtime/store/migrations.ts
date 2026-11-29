@@ -392,6 +392,70 @@ const migrations = (dialect: Dialect): Record<string, Migration> => ({
       await db.schema.alterTable('jobs').addColumn('title', 'text').execute();
     },
   },
+  '0026_interviews': {
+    async up(db: Kysely<unknown>): Promise<void> {
+      // The interviews on the dashboard (DESIGN.md section 14, item 122): a person uploads a PRD and
+      // is interviewed on it, and the TRD it leads to is filed as an issue. In the database (decision
+      // (e)), held by the runtime that started it with a lease, since the agent tool keeps the
+      // session on that machine's disk.
+      await db.schema
+        .createTable('interviews')
+        .addColumn('id', 'text', (c) => c.primaryKey())
+        .addColumn('person', 'text', (c) => c.notNull())
+        .addColumn('repo', 'text', (c) => c.notNull())
+        .addColumn('flow', 'text', (c) => c.notNull())
+        .addColumn('prd_name', 'text', (c) => c.notNull())
+        .addColumn('prd', 'text', (c) => c.notNull())
+        .addColumn('step', 'text', (c) => c.notNull())
+        .addColumn('status', 'text', (c) => c.notNull())
+        .addColumn('pending', 'text')
+        .addColumn('error', 'text')
+        .addColumn('trd', 'text')
+        .addColumn('interview_session', 'text')
+        .addColumn('check_session', 'text')
+        .addColumn('auto_merge', 'integer')
+        .addColumn('approval', 'text')
+        .addColumn('issue_number', 'integer')
+        .addColumn('issue_url', 'text')
+        .addColumn('runner_id', 'text')
+        .addColumn('lease_until', 'text')
+        .addColumn('created_at', 'text', (c) => c.notNull())
+        .addColumn('updated_at', 'text', (c) => c.notNull())
+        .addColumn('filed_at', 'text')
+        .execute();
+      await db.schema.createIndex('interviews_issue').on('interviews').columns(['repo', 'issue_number']).execute();
+      await db.schema
+        .createTable('interview_messages')
+        .addColumn('seq', SEQUENCE[dialect].type, SEQUENCE[dialect].key)
+        .addColumn('interview_id', 'text', (c) => c.notNull())
+        .addColumn('at', 'text', (c) => c.notNull())
+        .addColumn('author', 'text', (c) => c.notNull())
+        .addColumn('text', 'text', (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex('interview_messages_interview').on('interview_messages').columns(['interview_id', 'seq']).execute();
+      // One row per run of an interview's sessions. No reference to the interview: deleting an
+      // interview keeps its runs, so the People page's spend stays true (decisions (k) and (n)).
+      await db.schema
+        .createTable('interview_runs')
+        .addColumn('seq', SEQUENCE[dialect].type, SEQUENCE[dialect].key)
+        .addColumn('interview_id', 'text', (c) => c.notNull())
+        .addColumn('person', 'text', (c) => c.notNull())
+        .addColumn('label', 'text', (c) => c.notNull())
+        .addColumn('harness', 'text', (c) => c.notNull())
+        .addColumn('session_id', 'text', (c) => c.notNull())
+        .addColumn('transcript_path', 'text', (c) => c.notNull())
+        .addColumn('started_at', 'text', (c) => c.notNull())
+        .addColumn('ended_at', 'text')
+        .addColumn('is_error', 'integer')
+        .addColumn('error_kind', 'text')
+        .addColumn('cost_usd', 'double precision')
+        .addColumn('tokens', 'integer')
+        .addColumn('turns', 'integer', (c) => c.notNull().defaultTo(0))
+        .addColumn('model', 'text')
+        .execute();
+      await db.schema.createIndex('interview_runs_interview').on('interview_runs').columns(['interview_id', 'seq']).execute();
+    },
+  },
 });
 
 export const migrationProvider = (dialect: Dialect): MigrationProvider => ({

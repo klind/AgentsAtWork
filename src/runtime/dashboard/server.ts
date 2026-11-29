@@ -11,6 +11,8 @@ import { machineGraph } from '../machine/graph.js';
 import type { Logger } from '../log.js';
 import { spendOf, type Spend } from '../sessions/spend.js';
 import { DuplicateSpecError, JobNotFoundError, type JobStore, type NewJob } from '../store/job-store.js';
+import { InterviewNotFoundError, type Interview, type InterviewStore } from '../store/interview-store.js';
+import { INTERVIEWS_OFF, MAX_PRD_BYTES, issueOf } from '../interviews/text.js';
 import { diffOf, reviewRounds, transcriptOf, type JobViewDeps } from './job-view.js';
 import { dashboardAsset, dashboardPage, notBuilt, type StaticFile } from './static.js';
 import { lastLoginRound } from '../people/health.js';
@@ -38,6 +40,13 @@ export interface DashboardDeps {
    * section 14 item 7). Absent when the tracker cannot file issues.
    */
   fileIssue?: (repo: string, text: { title: string; body: string }) => Promise<{ number: number; url: string }>;
+  /** The dashboard's interviews (DESIGN.md section 14, item 122). */
+  interviews: InterviewStore;
+  /**
+   * Whether the teampack new work runs under has the `interviewer` role (decision (aa)). Without it,
+   * interviews are off: none starts or continues, and the ones there are can still be read.
+   */
+  interviewsOn: () => boolean;
   /** The clock the People page counts today and the last days by. For tests. */
   now?: () => Date;
   /**
@@ -90,7 +99,7 @@ export function createDashboard(deps: DashboardDeps): Server {
       if (error instanceof RequestError) {
         return send(response, error.status, { error: error.message, ...(error.problems ? { problems: error.problems } : {}) });
       }
-      if (error instanceof JobNotFoundError) return send(response, 404, { error: error.message });
+      if (error instanceof JobNotFoundError || error instanceof InterviewNotFoundError) return send(response, 404, { error: error.message });
       if (error instanceof DuplicateSpecError) return send(response, 409, { error: error.message });
       deps.logger.error('request failed', { method: request.method, url: request.url, error: String(error) });
       send(response, 500, { error: 'internal error' });
@@ -132,6 +141,8 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
     case 'GET /dashboard/settings':
     case 'GET /dashboard/teampack':
     case 'GET /dashboard/architecture':
+    case 'GET /dashboard/interviews':
+    case 'GET /dashboard/interviews/:id':
     case 'GET /dashboard/jobs/:id': {
       const page = dashboardPage(deps.dashboardDir);
       if (page === null) throw new RequestError(503, notBuilt(deps.dashboardDir));
@@ -223,6 +234,39 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
     case 'POST /jobs/:id/findings/:finding/dismiss':
     case 'POST /jobs/:id/findings/:finding/undismiss':
       return send(response, 200, await followUp(deps, parts[1]!, decodeURIComponent(parts[3]!), parts[4] as 'file' | 'dismiss' | 'undismiss', request));
+    // The interviews on the dashboard (DESIGN.md section 14, item 122).
+    case 'GET /interviews':
+      return send(response, 200, await interviewList(deps));
+    case 'POST /interviews':
+      return send(response, 201, await startInterview(deps, await body(request)));
+    case 'GET /interviews/:id':
+      return send(response, 200, await interviewView(deps, parts[1]!));
+    case 'POST /interviews/:id/messages': {
+      const input = await body(request);
+      const text = typeof input.text === 'string' ? input.text.trim() : '';
+      if (text === '') throw new RequestError(400, 'a message needs some text');
+      const interview = await deps.interviews.get(parts[1]!);
+      if (!deps.interviewsOn()) throw new RequestError(409, INTERVIEWS_OFF);
+      if (deps.interviews.stranded(interview)) throw new RequestError(409, STRANDED);
+      if (!(await deps.interviews.reply(interview.id, text))) throw new RequestError(409, 'the interview is not waiting for a message now');
+      return send(response, 200, await interviewView(deps, interview.id));
+    }
+    case 'POST /interviews/:id/retry': {
+      const interview = await deps.interviews.get(parts[1]!);
+      if (!deps.interviewsOn()) throw new RequestError(409, INTERVIEWS_OFF);
+      if (deps.interviews.stranded(interview)) throw new RequestError(409, STRANDED);
+      if (!(await deps.interviews.retry(interview.id))) throw new RequestError(409, 'the last turn of the interview did not fail');
+      return send(response, 200, await interviewView(deps, interview.id));
+    }
+    case 'POST /interviews/:id/file':
+      return send(response, 200, await fileInterview(deps, parts[1]!, await body(request)));
+    case 'POST /interviews/:id/delete': {
+      const id = parts[1]!;
+      await deps.interviews.get(id);
+      if (!(await deps.interviews.delete(id))) throw new RequestError(409, 'a filed interview is kept as the record of where its TRD came from, and cannot be deleted');
+      deps.logger.info('an interview was deleted', { interviewId: id });
+      return send(response, 200, { deleted: true });
+    }
   }
 
   if (config.dryRun) {
@@ -309,10 +353,26 @@ async function peopleView(deps: DashboardDeps): Promise<unknown> {
   midnight.setHours(0, 0, 0, 0);
   const since = [midnight.toISOString(), new Date(now.getTime() - 7 * DAY_MS).toISOString(), new Date(now.getTime() - 30 * DAY_MS).toISOString()];
   const spend = await store.spendByPerson(since);
+  // An interview uses the same agent logins as the person's jobs, so it counts here too (decision (n)).
+  const asked = await deps.interviews.spendByPerson(since);
+  for (const email of asked.keys()) if (!spend.has(email)) spend.set(email, []);
   const round = lastLoginRound(config.peopleDir);
   const windows = (email: string | null) => {
-    const figures = spend.get(email === null ? null : email.toLowerCase());
-    const [today, week, month] = since.map((from, index) => figures?.[index] ?? { since: from, jobs: 0, sessions: 0, costUsd: 0, tokens: 0, turns: 0 });
+    const key = email === null ? null : email.toLowerCase();
+    const figures = spend.get(key);
+    const interviews = key === null ? undefined : asked.get(key);
+    const [today, week, month] = since.map((from, index) => {
+      const jobs = figures?.[index] ?? { since: from, jobs: 0, sessions: 0, costUsd: 0, tokens: 0, turns: 0 };
+      const talk = interviews?.[index] ?? { interviews: 0, sessions: 0, costUsd: 0, tokens: 0, turns: 0 };
+      return {
+        ...jobs,
+        interviews: talk.interviews,
+        sessions: jobs.sessions + talk.sessions,
+        costUsd: jobs.costUsd + talk.costUsd,
+        tokens: jobs.tokens + talk.tokens,
+        turns: jobs.turns + talk.turns,
+      };
+    });
     return { today, week, month };
   };
   const listed = config.people.map((person) => ({
@@ -328,9 +388,98 @@ async function peopleView(deps: DashboardDeps): Promise<unknown> {
   return { checkedAt: round?.at ?? null, people: [...listed, ...others] };
 }
 
-/** The path segment after `jobs` is a job id. */
+/** The path segment after `jobs` is a job id, and after `interviews` an interview's. */
 function isId(parts: string[], index: number): boolean {
-  return index > 0 && parts[index - 1] === 'jobs';
+  return index > 0 && (parts[index - 1] === 'jobs' || parts[index - 1] === 'interviews');
+}
+
+const STRANDED = 'the runtime that held this interview has been gone too long, and its agent session was on that machine, so the interview cannot continue. Start a new interview.';
+
+/** The GitHub login of the person on the list with this email, or null when nobody on it has it. */
+function githubOf(config: Config, email: string): string | null {
+  return config.people.find((person) => person.email.toLowerCase() === email.toLowerCase())?.github ?? null;
+}
+
+/** An interview as the list and its page show it, without the texts of the PRD and the TRD. */
+function interviewSummary(deps: DashboardDeps, interview: Interview, spend: Spend): Record<string, unknown> {
+  const { prd: _prd, trd: _trd, pending: _pending, ...rest } = interview;
+  return { ...rest, github: githubOf(deps.config, interview.person), stranded: deps.interviews.stranded(interview), spend };
+}
+
+async function interviewList(deps: DashboardDeps): Promise<unknown> {
+  const spend = await deps.interviews.spendByInterview();
+  const interviews = (await deps.interviews.list()).map((interview) => interviewSummary(deps, interview, spend.get(interview.id) ?? NO_SPEND));
+  // What a new interview is started with: a person from the list and a repository of the allow list.
+  const choices = { people: deps.config.people.map((person) => ({ email: person.email, github: person.github })), repos: deps.config.repos };
+  return { dryRun: deps.config.dryRun, off: deps.interviewsOn() ? null : INTERVIEWS_OFF, choices, interviews };
+}
+
+async function interviewView(deps: DashboardDeps, id: string): Promise<unknown> {
+  const interview = await deps.interviews.get(id);
+  const spend = (await deps.interviews.spendByInterview()).get(id) ?? NO_SPEND;
+  return {
+    off: deps.interviewsOn() ? null : INTERVIEWS_OFF,
+    interview: { ...interviewSummary(deps, interview, spend), prd: interview.prd, trd: interview.trd },
+    messages: await deps.interviews.messages(id),
+  };
+}
+
+/**
+ * Start an interview (decisions (b), (f), and (m)): the person from the people list, a repository of
+ * the allow list, something new or a change, and a Markdown PRD of at most 256 KB.
+ */
+async function startInterview(deps: DashboardDeps, input: Record<string, unknown>): Promise<unknown> {
+  const { config } = deps;
+  if (!deps.interviewsOn()) throw new RequestError(409, INTERVIEWS_OFF);
+  const problems: string[] = [];
+  const person = typeof input.person === 'string' ? config.people.find((one) => one.email.toLowerCase() === (input.person as string).toLowerCase()) : undefined;
+  if (!person) problems.push('person: pick a person from the people list');
+  if (typeof input.repo !== 'string' || !config.repos.includes(input.repo)) problems.push(`repo: pick one of ${config.repos.join(', ')}`);
+  if (input.flow !== 'greenfield' && input.flow !== 'brownfield') problems.push('flow: expected greenfield (something new) or brownfield (a change to existing code)');
+  const prdName = typeof input.prdName === 'string' ? input.prdName.trim() : '';
+  if (!/\.(md|markdown)$/i.test(prdName)) problems.push('prdName: the PRD must be a Markdown file, ending in .md');
+  const prd = typeof input.prd === 'string' ? input.prd : '';
+  if (prd.trim() === '') problems.push('prd: the file is empty');
+  if (problems.length > 0) throw new RequestError(400, 'the interview cannot start', problems);
+  const bytes = Buffer.byteLength(prd, 'utf8');
+  if (bytes > MAX_PRD_BYTES) throw new RequestError(413, `the PRD is ${Math.ceil(bytes / 1024)} KB, and the largest the dashboard takes is ${MAX_PRD_BYTES / 1024} KB`);
+  const interview = await deps.interviews.create({ person: person!.email, repo: input.repo as string, flow: input.flow as Interview['flow'], prdName, prd });
+  deps.logger.info('an interview was started', { interviewId: interview.id, repo: interview.repo, flow: interview.flow });
+  return { interview: interviewSummary(deps, interview, NO_SPEND) };
+}
+
+/**
+ * File the TRD as an issue assigned to the coder (decisions (b), (g), and (i)), once the check has
+ * passed, with the person's choices for `auto_merge` and `approval`. A second click files nothing,
+ * and a dry run files nothing; a refusal says why.
+ */
+async function fileInterview(deps: DashboardDeps, id: string, input: Record<string, unknown>): Promise<unknown> {
+  const interview = await deps.interviews.get(id);
+  if (typeof input.autoMerge !== 'boolean') throw new RequestError(400, 'autoMerge: expected true or false');
+  if (input.approval !== 'required' && input.approval !== 'not_required') throw new RequestError(400, 'approval: expected required or not_required');
+  const choices = { autoMerge: input.autoMerge, approval: input.approval } as const;
+  if (interview.status === 'filed') throw new RequestError(409, `the interview is filed already, as ${interview.issueUrl}`);
+  if (interview.step !== 'review' || interview.status !== 'waiting' || interview.trd === null) throw new RequestError(409, 'the TRD has not passed the check against the PRD yet');
+  if (deps.config.dryRun) throw new RequestError(409, 'the runtime runs dry, and files no issue');
+  if (!deps.fileIssue) throw new RequestError(409, 'the tracker cannot file issues');
+  const github = githubOf(deps.config, interview.person);
+  if (github === null) throw new RequestError(409, `${interview.person} is not on the people list any more, so nobody's agent logins could run the job`);
+  const text = issueOf(interview.trd, interview, choices, github);
+  if ('problems' in text) throw new RequestError(400, 'the TRD cannot be filed', text.problems);
+  if (!(await deps.interviews.startFiling(id))) throw new RequestError(409, 'the interview is being filed already, or is not ready to file');
+  let issue: { number: number; url: string };
+  try {
+    issue = await deps.fileIssue(interview.repo, text);
+  } catch (error) {
+    await deps.interviews.undoFiling(id);
+    if (error instanceof ForgeError) throw new RequestError(502, `the issue could not be filed: ${error.message}`);
+    throw error;
+  }
+  // Written right after the issue is made: intake waits on an issue the coder opened with no record.
+  await deps.interviews.filed(id, issue, choices);
+  await deps.interviews.say(id, 'runtime', `Filed as ${issue.url}`);
+  deps.logger.info('an interview was filed as an issue', { interviewId: id, issue: issue.url });
+  return interviewView(deps, id);
 }
 
 /** The path segment after a job's `sessions` is a session's number. */

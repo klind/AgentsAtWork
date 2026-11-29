@@ -9,12 +9,16 @@ import { PeoplePage } from '@/pages/people-page';
 import { SettingsPage } from '@/pages/settings-page';
 import { TeampackPage } from '@/pages/teampack-page';
 import { ArchitecturePage } from '@/pages/architecture-page';
+import { InterviewPage } from '@/pages/interview-page';
+import { InterviewsPage } from '@/pages/interviews-page';
 import './index.css';
 
 /**
- * The dashboard: the job list, a job's page, the People page, the Settings page, and the TeamPack
- * page, at the addresses the runtime links to from notifications and issues (/dashboard,
- * /dashboard/jobs/:id, /dashboard/people), /dashboard/settings, and /dashboard/teampack.
+ * The dashboard: the job list, a job's page, the interviews and an interview's page, the People
+ * page, the Settings page, the TeamPack page, and the Architecture page, at the addresses the
+ * runtime links to from notifications and issues (/dashboard, /dashboard/jobs/:id,
+ * /dashboard/people), and at /dashboard/interviews, /dashboard/interviews/:id, /dashboard/settings,
+ * /dashboard/teampack, and /dashboard/architecture.
  */
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -24,6 +28,8 @@ createRoot(document.getElementById('root')!).render(
           <Route element={<AppShell />}>
             <Route index element={<JobsPage />} />
             <Route path="jobs/:id" element={<JobPage />} />
+            <Route path="interviews" element={<InterviewsPage />} />
+            <Route path="interviews/:id" element={<InterviewPage />} />
             <Route path="people" element={<PeoplePage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="teampack" element={<TeampackPage />} />

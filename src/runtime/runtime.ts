@@ -26,12 +26,15 @@ import { scanIssues, syncIssues } from './intake/issues.js';
 import type { TrackerAdapter } from '../adapters/tracker/tracker.js';
 import { githubTracker } from '../adapters/tracker/github/github.js';
 import { stdoutLogger, type Logger } from './log.js';
-import { loadTeampack, type Teampack } from './teampack/teampack.js';
+import { INTERVIEWER_ROLE, loadTeampack, type Teampack } from './teampack/teampack.js';
 import { TeampackRepository, TeampackRepositoryError, fixedTeampack, type TeampackSource } from './teampack/teampacks.js';
 import { loginRoundDue, runLoginRound } from './people/health.js';
 import { harnessesUsed } from './people/people.js';
 import { openDatabase } from './store/database.js';
+import { InterviewStore } from './store/interview-store.js';
 import { JobStore } from './store/job-store.js';
+import { createInterviewRunner } from './interviews/runner.js';
+import type { HarnessAdapter } from '../adapters/harness/harness.js';
 
 /** The runtime cannot start as configured. The message says what to change. */
 export class StartupError extends Error {}
@@ -66,10 +69,15 @@ export interface RuntimeOptions {
   loginLookMs?: number;
   /** The built dashboard, in place of the one `npm run build` writes. For tests. */
   dashboardDir?: string;
+  /**
+   * The agent tools the dashboard's interviews run on, in place of the real ones. For tests: a test
+   * that hands in its effects runs no interview turn unless it hands these in too.
+   */
+  interviewHarnesses?: Readonly<Record<string, HarnessAdapter>>;
 }
 
-/** The folders of the runtime root (DESIGN.md section 8). */
-const LAYOUT = ['repos', 'worktrees', 'jobs', 'jobs/archive'];
+/** The folders of the runtime root (DESIGN.md section 8), and the interviews' (section 14, item 122). */
+const LAYOUT = ['repos', 'worktrees', 'jobs', 'jobs/archive', 'interviews'];
 
 /** The kill switch: while this file exists in the runtime root, the scheduler does nothing. */
 const STOP_FILE = 'STOP';
@@ -160,8 +168,11 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   // runtime on another machine, or with another root, is another runner (DESIGN.md section 8).
   // The caps of a job are those of the teampack it runs under, which the source gives once it is open.
   let teampacks: TeampackSource | undefined = folderTeampack ? fixedTeampack(folderTeampack) : undefined;
-  const store = new JobStore(db, (commit) => teampacks!.of(commit).policy, { logger, runnerId: `${hostname()}:${config.runtimeRoot}` });
+  const runnerId = `${hostname()}:${config.runtimeRoot}`;
+  const store = new JobStore(db, (commit) => teampacks!.of(commit).policy, { logger, runnerId });
   await store.claimJobs();
+  // The dashboard's interviews, held by the same runner id as the jobs (DESIGN.md section 14, item 122).
+  const interviewStore = new InterviewStore(db, { runnerId });
   let repository: TeampackRepository | undefined;
   if (config.teampackRepo !== null) {
     if (coderToken === undefined) {
@@ -212,12 +223,14 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   // Issues are read and written with the coder's token: they are assigned to that account.
   // Only a test runs without the token, and then without issues unless it hands in a tracker.
   const tracker = options.tracker ?? (coderToken === undefined ? undefined : githubTracker({ executor: hostExecutor, coderToken, path: process.env.PATH ?? '', calls: coderCalls }));
+  // One for the jobs and the interviews alike, so git work on one clone queues behind itself.
+  const worktrees = forge === undefined ? undefined : new Worktrees({ runtimeRoot: config.runtimeRoot, remoteUrl: forge.remoteUrl });
   if (execute === undefined) {
     const worker = createEffectExecutor({
       store,
       runtimeRoot: config.runtimeRoot,
       teampacks: source,
-      worktrees: new Worktrees({ runtimeRoot: config.runtimeRoot, remoteUrl: forge!.remoteUrl }),
+      worktrees: worktrees!,
       harnesses: HARNESSES,
       stacks: STACKS,
       executor: hostExecutor,
@@ -239,6 +252,35 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     abort = worker.abort;
   }
   const effects = execute;
+
+  // The dashboard's interviews run their turns on this machine, as jobs do. A test that hands in its
+  // effects runs none, unless it hands in the agent tools to run them on.
+  const interviewHarnesses = options.interviewHarnesses ?? (options.effects === undefined ? HARNESSES : undefined);
+  const interviews =
+    interviewHarnesses === undefined
+      ? undefined
+      : createInterviewRunner({
+          store: interviewStore,
+          runtimeRoot: config.runtimeRoot,
+          teampack: () => source.of(null),
+          harnesses: interviewHarnesses,
+          executor: hostExecutor,
+          sessionEnv,
+          peopleDir: config.peopleDir,
+          secretPaths,
+          checkout: async (repo, path) => {
+            if (!worktrees) throw new Error('the runtime has no code host to check the repository out from');
+            await worktrees.checkout(repo, path);
+          },
+          removeCheckout: async (repo, path) => {
+            await worktrees?.removeCheckout(repo, path);
+          },
+          logger,
+        });
+  // Before any turn runs: a run started and never closed was cut off when the runtime last stopped.
+  // Its interview's turn is still due, and continues the session.
+  const cutOff = await interviewStore.closeInterruptedRuns();
+  if (cutOff.length > 0) logger.info('interview turns were interrupted when the runtime last stopped', { interviews: cutOff });
 
   const waits = () => [coderCalls, reviewerCalls].flatMap((calls) => calls.waiting() ?? []);
   // A resume of a park only a person's answer can lift is refused while nothing is new (decided
@@ -264,6 +306,8 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   const server = createDashboard({
     config,
     store,
+    interviews: interviewStore,
+    interviewsOn: () => source.of(null).roles[INTERVIEWER_ROLE] !== undefined,
     logger,
     waits,
     resumeRefusal,
@@ -368,7 +412,10 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     paused = stop;
     // A paused runtime takes no new work, and still holds its own jobs: otherwise another runtime
     // on the same database would take them over once the leases ran out.
-    if (paused) return store.renewLeases();
+    if (paused) {
+      await interviewStore.renew();
+      return store.renewLeases();
+    }
     lookAtLogins();
     // The jobs this runtime holds stay held; a job another runtime let go is taken over, and its
     // cut-off sessions go to session recovery here, since that runtime cannot end them.
@@ -415,6 +462,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
           attachments: config.attachments,
           dryRun: config.dryRun,
           logger,
+          interviews: interviewStore,
           ...(abort ? { abort } : {}),
         };
         const full = Date.now() >= nextIssuePoll;
@@ -443,7 +491,16 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     }
     // Starts what there is room for and comes back: a long session does not hold up the next pass.
     await scheduler.dispatch();
+    // The interviews' turns, the same way: started here, and the pass does not wait on them.
+    if (interviews) {
+      await interviews.dispatch();
+      if (Date.now() >= nextInterviewCleanUp) {
+        nextInterviewCleanUp = Date.now() + COUNT_MS;
+        await interviews.cleanUp().catch((error: unknown) => logger.error('the folders of deleted or filed interviews could not be removed', { error: String(error) }));
+      }
+    }
   };
+  let nextInterviewCleanUp = 0;
 
   let stopped = false;
   let timer: NodeJS.Timeout | undefined;
@@ -471,8 +528,10 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
       // The work under way is ended at once, not waited for: a session can run for an hour, and a
       // restart for a config change should not. What was cut off runs again at the next start.
       for (const jobId of scheduler.busy()) abort?.(jobId);
+      interviews?.abortAll();
       await running;
       await scheduler.idle();
+      await interviews?.idle();
       await loginRound;
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

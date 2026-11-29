@@ -22,7 +22,7 @@ example runtime config before you say anything.
 ## Step 1: the teampack
 
 1. Ask for the teampack's name and the folder to put it in. Copy the example teampack there, whole.
-2. For each role (engineer, reviewer, test-engineer): which agent tool and which model. The tools
+2. For each role (engineer, reviewer, test-engineer, interviewer): which agent tool and which model. The tools
    the runtime has are named in the first message. Explain that a stronger model costs more per
    session.
 3. Read each agent file with the person and ask what to add to its "Fill in" comments: their

@@ -43,6 +43,12 @@ roles:
     max_turns: 80
     timeout_min: 20
     skills: []
+  interviewer:                 # the dashboard's interviews; leave it out to turn them off
+    harness: claude-code       # a harness that can continue a session
+    model: claude-opus-5-5
+    max_turns: 60              # turns of one reply in the chat
+    timeout_min: 15            # wall clock of one reply in the chat
+    skills: []
   learner:                     # the teampack learning job's session; needed only with a teampack_repo
     harness: claude-code
     model: claude-sonnet-5-5
@@ -234,6 +240,23 @@ the file it goes in and the comments it rests on; keep its shape as the example 
 The runtime checks every answer in code: a rule needs comments from at least two different pull
 requests, and a proposal may only add a new `.md` file under `standards/` or add lines at the end of
 one.
+
+### The interviewer
+
+The dashboard's interviews (see [operations.md](operations.md), The dashboard) run on a role of
+their own, `interviewer`, with `agents/interviewer.md`. A teampack without the role has interviews
+off: the Interviews page says so and how to turn them on, and starts or continues none. When the
+role is there, its agent file must say `read_only: false`, since the interviewer writes the TRD; a
+read-only interviewer refuses to load. It is not in `phases`: no job step runs it.
+
+Each reply in the chat is one run of an agent session, and the next reply continues the same
+session, so the role's harness must be able to continue one; `max_turns` and `timeout_min` bound
+one reply, not the whole interview. The session's system prompt is the agent file's body, then the
+conversation the step follows (`interview` for something new, `plan` for a change, `validate` for
+the check), then the runtime's note on talking through a page. The conversations are built into
+AgentsAtWork, the same ones the terminal commands run, so the agent file is the place for your
+team's own guidance: how you write TRDs, words to use or avoid, what to ask about. Keep the role
+prompt off the steps themselves: the conversation says what to do and when.
 
 Write prompts that work for every harness. Say "run the build", "read the file", "commit"; never
 name one tool's commands or features.

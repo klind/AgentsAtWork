@@ -271,6 +271,22 @@ describe('issue intake and sync', () => {
       expect((await scenario.store.list()).find((job) => job.issueNumber === 40)).toMatchObject({ person: 'kp@acme.example' });
     });
 
+    it('runs an issue a dashboard interview filed as the coder on the person the interview was for', async () => {
+      const interviews = { personOfFiledIssue: async (repo: string, number: number) => (repo === 'acme/api' && number === 41 ? 'kp@acme.example' : null) };
+      const { tracker } = fakeTracker({ 'acme/api': [issue({ number: 41, author: 'klind' })] });
+      await scanIssues({ ...deps(tracker), interviews });
+      expect((await scenario.store.list()).find((job) => job.issueNumber === 41)).toMatchObject({ person: 'kp@acme.example' });
+    });
+
+    it('refuses an issue a dashboard interview filed for a person no longer on the list', async () => {
+      const interviews = { personOfFiledIssue: async () => 'gone@acme.example' };
+      const { tracker, writes } = fakeTracker({ 'acme/api': [issue({ number: 41, author: 'klind' })] });
+      await scanIssues({ ...deps(tracker), interviews });
+      expect(await scenario.store.list()).toEqual([]);
+      expect(writes[0]).toContain('AgentsAtWork filed this issue from an interview on its dashboard');
+      expect(writes[0]).not.toContain('gone@acme.example');
+    });
+
     it('leaves an issue the coder opened alone while the runtime has no record of filing it', async () => {
       const { tracker, writes } = fakeTracker({ 'acme/api': [issue({ author: 'klind' })] });
       await scanIssues(deps(tracker));

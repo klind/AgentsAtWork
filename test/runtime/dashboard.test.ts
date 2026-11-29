@@ -9,6 +9,7 @@ import type { HarnessAdapter } from '../../src/adapters/harness/harness.js';
 import type { Config } from '../../src/runtime/config/config.js';
 import { createDashboard, type DashboardDeps } from '../../src/runtime/dashboard/server.js';
 import { silentLogger } from '../../src/runtime/log.js';
+import { InterviewStore } from '../../src/runtime/store/interview-store.js';
 import { BUILT_PAGE, fakeDashboardBuild } from '../support/dashboard-build.js';
 import { TO_AWAITING_CI } from '../support/drive.js';
 import { Scenario } from '../support/scenario.js';
@@ -39,7 +40,7 @@ afterEach(() => scenario.close());
 
 /** A dashboard over the scenario's store, listening on a free port, and a way to call it. */
 async function serve(changes: Partial<DashboardDeps> = {}) {
-  const server = createDashboard({ config: CONFIG, store: scenario.store, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', dashboardDir: fakeDashboardBuild(), ...changes });
+  const server = createDashboard({ config: CONFIG, store: scenario.store, interviews: new InterviewStore(scenario.db), interviewsOn: () => true, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', dashboardDir: fakeDashboardBuild(), ...changes });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
   const call = async (path: string, method = 'GET', payload?: unknown) => {
@@ -55,7 +56,7 @@ describe('the built dashboard', () => {
   it('serves its page at every address the runtime links to', async () => {
     const { call, close } = await serve();
     try {
-      for (const path of ['/dashboard', '/dashboard/people', '/dashboard/settings', '/dashboard/teampack', '/dashboard/architecture', '/dashboard/jobs/1f0a9c2e-0000-4000-8000-000000000000']) {
+      for (const path of ['/dashboard', '/dashboard/people', '/dashboard/settings', '/dashboard/teampack', '/dashboard/architecture', '/dashboard/interviews', '/dashboard/interviews/2b1c-0000', '/dashboard/jobs/1f0a9c2e-0000-4000-8000-000000000000']) {
         expect(await call(path)).toMatchObject({ status: 200, text: BUILT_PAGE });
       }
     } finally {

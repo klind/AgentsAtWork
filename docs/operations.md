@@ -99,7 +99,7 @@ Once a day the runtime tries every person's logins the same way, and tells the t
 notification webhook (not in dry run) when a login is missing, when one fails (most likely expired
 or revoked), and when a Claude Code token is past 335 days, a month before its year is up. Each
 line names the email and the command to run. `doctor` shows the same lines, and the dashboard's
-People page shows them beside what each person's jobs spent.
+People page shows them beside what each person's jobs and dashboard interviews spent.
 
 ## The repository config
 
@@ -236,6 +236,9 @@ Every job comes from an issue; there is no spec folder (the inbox was dropped on
 - **The conversations.** `draft`, `interview`, `validate`, and `plan` write PRDs, TRDs, and change
   plans in your own agent tool, and offer to submit the result as an issue. Nothing is submitted
   without you typing yes.
+- **An interview on the dashboard.** For someone who does not use a terminal: upload a PRD on the
+  Interviews page, answer the interviewer in the chat, and file the TRD it writes as an issue (see
+  [The dashboard](#the-dashboard)).
 
 Each job is named by the runtime (the first eight characters of its id), and its branch is
 `agentsatwork/<name>-<title in a few words>`.
@@ -296,6 +299,7 @@ the next round; the description never holds up a job.
   worktrees/<name>  one per job that has not ended
   jobs/<name>/      spec.md, repo-config.yml, attachments/ of the issue, logs/ with one transcript per session, home/ with containers
   jobs/archive/     the folders of ended jobs
+  interviews/<id>/  one per dashboard interview: work/ or checkout/ with .agent/prd.md and trd.md, logs/ with one transcript per turn
   no-gh-login/      the empty gh config every session is pointed at, emptied at each start
   STOP              the kill switch, while present
   db.sqlite         with database: sqlite
@@ -317,14 +321,16 @@ parked job keeps everything. A cleanup that fails is tried again at every start.
 
 Create `<runtime_root>/STOP` to pause: while it is there, no issue is taken, no pull
 request is looked at, and no new work starts. Work already under way runs to its end. A paused runtime still renews the leases of
-its own jobs, so on a shared database no other runtime takes them over. Remove the file to carry
+its own jobs and dashboard interviews, so on a shared database no other runtime takes them over. An
+interview's next turn waits until the file is gone. Remove the file to carry
 on; no restart is needed. `doctor` fails while the file is present.
 
 ## The dashboard
 
 The dashboard is a front end of its own in the `dashboard/` folder, built with Vite, React,
 Tailwind, and shadcn/ui. `npm run build` builds it into `dashboard/dist`, and the runtime serves
-those files itself at `/dashboard`, `/dashboard/jobs/<id>`, and `/dashboard/people`; nothing is
+those files itself at `/dashboard`, `/dashboard/jobs/<id>`, `/dashboard/interviews`,
+`/dashboard/interviews/<id>`, `/dashboard/people`, and the other pages below; nothing is
 loaded from the internet, the fonts included. When the build is missing, those addresses answer 503
 with the command to run. It is dark by default; the sun and moon button at the top right switches to
 light, and the browser remembers the choice.
@@ -394,6 +400,48 @@ Every agent tool's transcript is kept with what looks like a credential hidden (
 `token` values, keys starting `sk-`, `ghp_` and the like, `key=` in an address), so the page shows
 none. A secret of no known shape still gets through.
 
+**Interviews**, second in the sidebar, is where someone who does not use a terminal turns a PRD
+into a TRD and files it as an issue. **New interview** asks who you are (a person on the people
+list, whose agent logins the interviewer runs on and whose spend it counts as), the repository,
+whether it is something new or a change to what is there, and the PRD: one Markdown file of at most
+256 KB. The interview then runs as a chat on its own page:
+
+- For something new, the interviewer follows the `interview` conversation: the feature checklist,
+  then a question at a time, then the TRD. For a change, it follows the `plan` conversation on a
+  read-only checkout of the repository's base branch, kept in the interview's folder. The
+  conversations are the same ones the terminal commands run; the page tells the interviewer that it
+  talks through a page and asks one thing per message.
+- Whenever the interviewer writes or changes the TRD, a fresh session checks it against the PRD
+  with the `validate` conversation, in the same chat, and may ask the person too. It ends by saying
+  `CHECK DONE`, which the runtime takes off the message. A TRD that has passed but cannot be filed
+  (its front matter does not read, or the issue would be over GitHub's 65,536 characters) goes back
+  to the check once with the reason; a second time, the turn fails with it.
+- Once the check has passed, **File the issue** files the TRD on the repository, assigned to the
+  coder account, so a job starts on it with the person as its author. Two boxes beside it decide
+  whether the pipeline merges by itself and whether a person approves before the first push; both
+  start off. The runtime writes `repo`, `flow`, `auto_merge`, and `approval` itself, whatever the
+  TRD says, and a repository whose config says `approval: required` still gets approval. The issue
+  holds the TRD and a line naming the person; the PRD stays in the database. Nothing is filed in dry
+  run.
+- Until then the person can ask for changes in the chat, which go to the check again.
+- **Delete** removes an interview that has not been filed, its PRD, chat, and folder included, after
+  asking first. What it spent is kept for the People page. A filed interview stays as the record of
+  where its issue came from.
+
+Interviews run on the teampack's `interviewer` role. A teampack without it has interviews off: the
+page says so and how to turn them on, has no **New interview** button, and starts or continues no
+interview, while the ones there are can still be read, filed once checked, and deleted. With a
+`teampack_repo`, the commit new jobs take decides.
+
+A turn is never waited on: the page stores the message, and the runtime that holds the interview
+runs the turn on its next pass. A failed turn (the interviewer's `max_turns` or `timeout_min` used
+up, a rate limit, a tool error) shows the reason and **Try again**. An interview is held like a job,
+but never taken over: its agent session lives on the machine that ran it, so when that runtime has
+been gone past its lease the page says the interview cannot continue, and a new one is needed. A
+runtime that stops mid-turn runs the turn again at its next start, in the same session. Anyone with
+the dashboard can see and continue every interview. The interview's cost is on its page, in the
+list, and on the People page, with a count of interviews.
+
 **Settings**, under People in the sidebar, shows every setting in `agentsatwork.yaml` as the file
 is on disk, read only: the plain settings first, then one card per section (`forge`, `people`,
 `dashboard`, and so on), each setting named by its path. The runtime reads the file when it starts,
@@ -432,6 +480,12 @@ The same actions are JSON endpoints, behind the same token:
 | `GET /jobs/<id>/sessions/<n>/transcript` | The job's n-th session, from 1, as steps, with the context of each model call |
 | `POST /jobs/<id>/approve`, `/decline`, `/resume`, `/cancel` | 200 when the state machine took it, 409 with the reason when it does not apply |
 | `POST /jobs/<id>/findings/<finding>/file` (body `{"note": "..."}`, optional), `/dismiss`, `/undismiss` | A merged job's unfixed finding filed as an issue that starts a job, dismissed, or brought back; 200 with the finding, 409 with the reason when it does not apply, 502 when GitHub refused the issue |
+| `GET /interviews` | Every interview with its spend, the people and repositories a new one may name, whether the runtime runs dry, and `off`, the reason interviews are off or null |
+| `POST /interviews` (body `{"person", "repo", "flow", "prdName", "prd"}`) | Start an interview; 400 with the problems, 413 for a PRD over 256 KB, 409 while interviews are off |
+| `GET /interviews/<id>` | One interview, its PRD and TRD, and its messages |
+| `POST /interviews/<id>/messages` (body `{"text": "..."}`), `/retry` | The person's answer, or a failed turn tried again; 409 with the reason when the interview does not wait for it or interviews are off |
+| `POST /interviews/<id>/file` (body `{"autoMerge": false, "approval": "not_required"}`) | File the checked TRD as an issue; 409 with the reason when it does not apply, 502 when GitHub refused the issue |
+| `POST /interviews/<id>/delete` | Delete an interview that has not been filed; 409 for one that has |
 | `POST /dev/jobs`, `POST /dev/jobs/<id>/events` | Dry run only: make a job, or inject an event, for testing |
 
 The dashboard binds to this machine by default. Binding to any other address needs

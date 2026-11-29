@@ -39,6 +39,11 @@ export interface IssueDeps {
   logger: Logger;
   /** Stops whatever is running for a job right now, after a cancel. */
   abort?: (jobId: string) => boolean;
+  /**
+   * Whom a dashboard interview filed an issue for (DESIGN.md section 14, item 122, decision (b)):
+   * such an issue is the coder's, and runs on that person's logins.
+   */
+  interviews?: { personOfFiledIssue(repo: string, issueNumber: number): Promise<string | null> };
 }
 
 /**
@@ -367,17 +372,32 @@ async function personOf(deps: IssueDeps, repo: string, issue: Issue): Promise<{ 
   let whose: string;
   if (issue.author.toLowerCase() === deps.coder.toLowerCase()) {
     const origin = await deps.store.jobOfFiledIssue(repo, issue.number);
-    if (origin === null) return { wait: `@${deps.coder} opened it, and AgentsAtWork has no record of filing it` };
-    const person = origin.person === null ? undefined : personOfEmail(people.list, origin.person);
-    if (!person) {
-      return {
-        problems: [
-          `AgentsAtWork filed this issue from job \`${origin.name}\`, and the person that job ran for is not on its list of people any more, so nobody's agent logins can run it. Open the issue again as yourself.`,
-        ],
-      };
+    // Filed from a dashboard interview: the person the interview was for.
+    const asked = origin === null ? ((await deps.interviews?.personOfFiledIssue(repo, issue.number)) ?? null) : null;
+    if (origin === null && asked !== null) {
+      const person = personOfEmail(people.list, asked);
+      if (!person) {
+        return {
+          problems: [
+            'AgentsAtWork filed this issue from an interview on its dashboard, and the person the interview was for is not on its list of people any more, so nobody\'s agent logins can run it. Open the issue again as yourself.',
+          ],
+        };
+      }
+      email = person.email;
+      whose = 'The person the dashboard interview was for';
+    } else {
+      if (origin === null) return { wait: `@${deps.coder} opened it, and AgentsAtWork has no record of filing it` };
+      const person = origin.person === null ? undefined : personOfEmail(people.list, origin.person);
+      if (!person) {
+        return {
+          problems: [
+            `AgentsAtWork filed this issue from job \`${origin.name}\`, and the person that job ran for is not on its list of people any more, so nobody's agent logins can run it. Open the issue again as yourself.`,
+          ],
+        };
+      }
+      email = person.email;
+      whose = `The person job \`${origin.name}\` ran for`;
     }
-    email = person.email;
-    whose = `The person job \`${origin.name}\` ran for`;
   } else {
     const person = issue.author === '' ? undefined : personOfLogin(people.list, issue.author);
     if (!person) {

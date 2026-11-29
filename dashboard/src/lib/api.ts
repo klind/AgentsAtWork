@@ -164,7 +164,81 @@ export interface Transcript {
 export interface SpendWindow extends Spend {
   since: string;
   jobs: number;
+  /** The interviews with a run in the window, which count in the spend too. */
+  interviews: number;
   sessions: number;
+}
+
+/** An interview on the dashboard (DESIGN.md section 14, item 122), as the list and its page show it. */
+export interface Interview {
+  id: string;
+  person: string;
+  /** The person's GitHub login, or null when they are no longer on the people list. */
+  github: string | null;
+  repo: string;
+  flow: 'greenfield' | 'brownfield';
+  prdName: string;
+  /** Which session the next or the last turn belongs to; `review` once the check has passed. */
+  step: 'interview' | 'check' | 'review';
+  status: 'working' | 'waiting' | 'failed' | 'filing' | 'filed';
+  error: string | null;
+  interviewSession: string | null;
+  checkSession: string | null;
+  autoMerge: boolean | null;
+  approval: 'required' | 'not_required' | null;
+  issueNumber: number | null;
+  issueUrl: string | null;
+  /** The runtime holding it has been gone too long: it cannot continue. */
+  stranded: boolean;
+  createdAt: string;
+  updatedAt: string;
+  filedAt: string | null;
+  spend: Spend;
+}
+
+export interface InterviewList {
+  dryRun: boolean;
+  /** Why interviews are off, when the teampack has no interviewer role; null while they are on. */
+  off: string | null;
+  choices: { people: { email: string; github: string }[]; repos: string[] };
+  interviews: Interview[];
+}
+
+export interface InterviewMessage {
+  seq: number;
+  at: string;
+  author: 'person' | 'interviewer' | 'check' | 'runtime';
+  text: string;
+}
+
+export interface InterviewDetail {
+  /** Why interviews are off: the interview can be read, filed, or deleted, but not continued. */
+  off: string | null;
+  interview: Interview & { prd: string; trd: string | null };
+  messages: InterviewMessage[];
+}
+
+/** The largest PRD the dashboard takes, in bytes, as the runtime checks it (decision (m)). */
+export const MAX_PRD_BYTES = 256 * 1024;
+
+export const interviewPath = (id: string): string => `/interviews/${encodeURIComponent(id)}`;
+
+/**
+ * A POST that answers with a body. Resolves to the body when the runtime took it, or to its words
+ * when it refused, with each problem it named on a line of its own.
+ */
+export async function postJson<T>(path: string, body?: unknown): Promise<{ ok: true; body: T } | { ok: false; why: string }> {
+  const response = await fetch(path, { method: 'POST', ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  let answer: Record<string, unknown> = {};
+  try {
+    answer = (await response.json()) as Record<string, unknown>;
+  } catch {
+    // An answer that is not JSON says only its status.
+  }
+  if (response.ok) return { ok: true, body: answer as T };
+  const problems = Array.isArray(answer.problems) ? answer.problems.map(String) : [];
+  const why = String(answer.why ?? answer.error ?? response.status);
+  return { ok: false, why: problems.length > 0 ? `${why}:\n${problems.join('\n')}` : why };
 }
 
 export interface LoginFinding {
