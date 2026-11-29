@@ -11,6 +11,11 @@ export interface SettingGroup {
   /** The section's key, or null for the plain settings at the top of the file. */
   name: string | null;
   rows: SettingRow[];
+  /**
+   * A section that is a list of entries, such as `people`, as a table instead of rows: a column per
+   * setting any entry has, a row per entry, a cell an entry leaves out empty.
+   */
+  table?: { columns: string[]; rows: string[][] };
 }
 
 const isPlain = (value: unknown): boolean => value === null || typeof value !== 'object' || (Array.isArray(value) && value.every((item) => item === null || typeof item !== 'object'));
@@ -30,9 +35,19 @@ function rows(value: unknown, path: string): SettingRow[] {
   return entries.flatMap(([key, item]) => rows(item, path === '' ? key : `${path}.${key}`));
 }
 
+/** A list whose every item is an entry of settings, not a plain value or a list. */
+const isEntryList = (value: unknown): value is Record<string, unknown>[] =>
+  Array.isArray(value) && value.length > 0 && value.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item));
+
+function table(entries: Record<string, unknown>[]): { columns: string[]; rows: string[][] } {
+  const cells = entries.map((entry) => new Map(rows(entry, '').map((row) => [row.key, row.value])));
+  const columns = [...new Set(cells.flatMap((cell) => [...cell.keys()]))];
+  return { columns, rows: cells.map((cell) => columns.map((column) => cell.get(column) ?? '')) };
+}
+
 export function settingGroups(settings: Record<string, unknown>): SettingGroup[] {
   const entries = Object.entries(settings);
   const plain = entries.filter(([, value]) => isPlain(value)).map(([key, value]) => ({ key, value: said(value) }));
-  const sections = entries.filter(([, value]) => !isPlain(value)).map(([name, value]) => ({ name, rows: rows(value, '') }));
+  const sections = entries.filter(([, value]) => !isPlain(value)).map(([name, value]): SettingGroup => (isEntryList(value) ? { name, rows: [], table: table(value) } : { name, rows: rows(value, '') }));
   return plain.length === 0 ? sections : [{ name: null, rows: plain }, ...sections];
 }

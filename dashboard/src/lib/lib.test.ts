@@ -95,7 +95,7 @@ describe('the settings page', () => {
       dry_run: false,
       repos: ['acme/api', 'acme/web'],
       forge: { kind: 'github', coder: 'coder-bot' },
-      people: [{ email: 'dana@acme.example', github: 'dana' }],
+      people: [{ email: 'dana@acme.example', github: 'dana' }, { email: 'eli@acme.example', weekly: { day: 'monday' } }],
       notify: null,
       session_env: [],
     });
@@ -110,7 +110,17 @@ describe('the settings page', () => {
         ],
       },
       { name: 'forge', rows: [{ key: 'kind', value: 'github' }, { key: 'coder', value: 'coder-bot' }] },
-      { name: 'people', rows: [{ key: '1.email', value: 'dana@acme.example' }, { key: '1.github', value: 'dana' }] },
+      {
+        name: 'people',
+        rows: [],
+        table: {
+          columns: ['email', 'github', 'weekly.day'],
+          rows: [
+            ['dana@acme.example', 'dana', ''],
+            ['eli@acme.example', '', 'monday'],
+          ],
+        },
+      },
     ]);
   });
 });
