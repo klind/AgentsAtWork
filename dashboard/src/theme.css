@@ -1,0 +1,165 @@
+/*
+ * The brand theme, for shadcn/ui on Tailwind 4 (decided by Kristian on 2026-11-29). It takes the
+ * colors of the Pet Parent Connect admin dashboard: Tailwind's gray and blue palette, a gray-900
+ * page with gray-800 cards in dark mode. Light mode is the same palette turned over, on a #cfcfcf
+ * page so the white cards stand out. Dark is the default; the light theme applies when the root
+ * element lacks the `dark` class.
+ *
+ * Tokens only: nothing here reaches into a component, and shadcn's own shapes (radius, hover,
+ * focus ring, padding) stay as shadcn has them. This file is meant to be copied unchanged into
+ * any other dashboard built with shadcn. Import it after "tailwindcss".
+ *
+ * Every color is a Tailwind palette variable (`--color-gray-900` and so on), so the values are
+ * Tailwind 4's own oklch definitions.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* #cfcfcf, chosen by Kristian on 2026-11-28 in place of white, so the white cards stand out. */
+  --background: #cfcfcf;
+  --foreground: var(--color-gray-900);
+  --card: var(--color-white);
+  --card-foreground: var(--color-gray-900);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-gray-900);
+  --primary: var(--color-blue-600);
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-gray-100);
+  --secondary-foreground: var(--color-gray-700);
+  --muted: var(--color-gray-100);
+  --muted-foreground: var(--color-gray-500);
+  --accent: var(--color-gray-100);
+  --accent-foreground: var(--color-gray-900);
+  --destructive: var(--color-red-600);
+  --destructive-foreground: var(--color-white);
+  --border: var(--color-gray-200);
+  --input: var(--color-gray-200);
+  --ring: var(--color-blue-500);
+  --chart-1: var(--color-blue-500);
+  --chart-2: var(--color-blue-600);
+  --chart-3: var(--color-blue-700);
+  --chart-4: var(--color-blue-800);
+  --chart-5: var(--color-blue-900);
+  /* The same as the background, so the frame around the page matches. */
+  --sidebar: #cfcfcf;
+  --sidebar-foreground: var(--color-gray-700);
+  --sidebar-primary: var(--color-blue-600);
+  --sidebar-primary-foreground: var(--color-white);
+  --sidebar-accent: var(--color-gray-100);
+  --sidebar-accent-foreground: var(--color-gray-900);
+  --sidebar-border: var(--color-gray-200);
+  --sidebar-ring: var(--color-blue-500);
+
+  /* The system font stack of the Pet Parent Connect dashboard, and Tailwind's default mono. */
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
+  /* shadcn's radius, kept (Kristian, 2026-11-29). */
+  --radius: 0.375rem;
+
+  /* Status: red needs a person, green merged, yellow a warning or dry run, gray idle. Darker
+     shades than in dark mode, so they read on light gray and white. */
+  --status-bad: var(--color-red-600);
+  --status-good: var(--color-green-700);
+  --status-warn: var(--color-amber-600);
+  --status-idle: var(--color-gray-500);
+}
+
+.dark {
+  --background: var(--color-gray-900);
+  --foreground: var(--color-gray-50);
+  --card: var(--color-gray-800);
+  --card-foreground: var(--color-gray-50);
+  --popover: var(--color-gray-800);
+  --popover-foreground: var(--color-gray-50);
+  --primary: var(--color-blue-600);
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-gray-700);
+  --secondary-foreground: var(--color-gray-50);
+  --muted: var(--color-gray-700);
+  --muted-foreground: var(--color-gray-400);
+  --accent: var(--color-gray-700);
+  --accent-foreground: var(--color-white);
+  --destructive: var(--color-red-600);
+  --destructive-foreground: var(--color-white);
+  --border: var(--color-gray-700);
+  --input: var(--color-gray-600);
+  --ring: var(--color-blue-500);
+  --chart-1: var(--color-blue-400);
+  --chart-2: var(--color-blue-500);
+  --chart-3: var(--color-blue-600);
+  --chart-4: var(--color-blue-700);
+  --chart-5: var(--color-blue-800);
+  /* The same as the background, so the frame around the page matches. */
+  --sidebar: var(--color-gray-900);
+  --sidebar-foreground: var(--color-gray-300);
+  --sidebar-primary: var(--color-blue-600);
+  --sidebar-primary-foreground: var(--color-white);
+  --sidebar-accent: var(--color-gray-800);
+  --sidebar-accent-foreground: var(--color-white);
+  --sidebar-border: var(--color-gray-700);
+  --sidebar-ring: var(--color-blue-500);
+
+  --status-bad: var(--color-red-400);
+  --status-good: var(--color-green-500);
+  --status-warn: var(--color-amber-400);
+  --status-idle: var(--color-gray-400);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-status-bad: var(--status-bad);
+  --color-status-good: var(--status-good);
+  --color-status-warn: var(--status-warn);
+  --color-status-idle: var(--status-idle);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+}
