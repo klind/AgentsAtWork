@@ -30,6 +30,15 @@ export function publishedWork(ledger: readonly LedgerEntry[]): { url: string; he
   return typeof detail?.published === 'string' && typeof detail.head === 'string' ? { url: detail.published, head: detail.head } : null;
 }
 
+/** Every commit the job itself pushed to its branch at a park, as the publish recorded it. */
+export function publishedHeads(ledger: readonly LedgerEntry[]): Set<string> {
+  const heads = new Set<string>();
+  for (const entry of ledger) {
+    if (entry.kind === 'EffectExecuted' && entry.detail.kind === 'publish-work' && typeof entry.detail.published === 'string' && typeof entry.detail.head === 'string') heads.add(entry.detail.head);
+  }
+  return heads;
+}
+
 /** Why the last park waits for a person's answer, when it is one of those parks. */
 export function personNeeded(ledger: readonly LedgerEntry[]): { park: LedgerEntry; about: PersonNeededAbout } | null {
   const park = lastPark(ledger);

@@ -71,7 +71,7 @@ import {
   type MergeProgress,
 } from '../worktree/merge.js';
 import type { TrackerAdapter } from '../../adapters/tracker/tracker.js';
-import { lastPark, publishedWork, sinceParkText, snapshot, writtenSincePark, type ParkReads } from '../park/park.js';
+import { lastPark, publishedHeads, publishedWork, sinceParkText, snapshot, writtenSincePark, type ParkReads } from '../park/park.js';
 import { personActions } from '../park/actions.js';
 import { runTriage, type TriageValues } from '../park/triage.js';
 import { triageOfPark } from '../park/told.js';
@@ -365,7 +365,8 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
       lease = leaseOf(await deps.store.ledger(job.id));
     } else {
       const updated = await updateBeforePush(job);
-      if (updated !== null) return updated;
+      if ('detail' in updated) return updated.detail;
+      lease = updated.lease;
     }
     const commits = Number((await git(path, ['rev-list', '--count', `refs/remotes/origin/${config.baseBranch}..HEAD`])).trim());
     if (commits === 0) throw new Stuck(`the branch ${branch} has no commit that ${config.baseBranch} lacks, so there is nothing to open a pull request with`);
@@ -399,17 +400,24 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
    * 2026-11-22). A person's commits on the branch published at a park are taken in first, by a
    * merge, and built and reviewed before anything else. Then, when the base has moved, the job's
    * commits are rebased on it: a clean rebase carries the review over and goes to the gate, a
-   * conflict undoes the rebase and goes to the conflict session. Answers null when the base has not
-   * moved and the push can go ahead. Fetching only reads, and the rebase is local, so dry run does
-   * all of it too.
+   * conflict undoes the rebase and goes to the conflict session. Answers the lease to push with when
+   * the base has not moved and the push can go ahead. Fetching only reads, and the rebase is local,
+   * so dry run does all of it too.
+   *
+   * The branch on the code host can still hold the job's own commits from before an earlier rebase:
+   * the work a park published, which the rebase gave new hashes. When it stands exactly at a commit
+   * the job itself published, nobody pushed since, so nothing is taken in and the push replaces it,
+   * with a lease on that commit (seen 2026-11-29: a rebase settled by the conflict session, then a
+   * review round, sent the job here again, and its own published commits were taken for a person's).
    */
-  const updateBeforePush = async (job: Job): Promise<Detail | null> => {
+  const updateBeforePush = async (job: Job): Promise<{ detail: Detail } | { lease: PushLease | undefined }> => {
     const { path, branch } = worktreeOf(job);
     const base = repoConfig(job).baseBranch;
     await deps.worktrees.fetch(job.repo);
     const remoteRef = `refs/remotes/origin/${branch}`;
     const remote = (await gitSucceeds(path, ['rev-parse', '--verify', '--quiet', `${remoteRef}^{commit}`])) ? (await git(path, ['rev-parse', remoteRef])).trim() : null;
-    if (remote !== null && !(await gitSucceeds(path, ['merge-base', '--is-ancestor', remote, 'HEAD']))) {
+    const own = remote !== null && publishedHeads(await deps.store.ledger(job.id)).has(remote);
+    if (remote !== null && !own && !(await gitSucceeds(path, ['merge-base', '--is-ancestor', remote, 'HEAD']))) {
       const commits = (await git(path, ['log', '--oneline', '--no-decorate', `HEAD..${remoteRef}`])).trim().split('\n').filter((line) => line !== '');
       let tookIn: 'fast-forward' | 'merge';
       try {
@@ -419,9 +427,9 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
         throw error;
       }
       await report(job, { type: 'BranchTakenIn' });
-      return { tookIn, commits };
+      return { detail: { tookIn, commits } };
     }
-    if (await gitSucceeds(path, ['merge-base', '--is-ancestor', baseRef(job), 'HEAD'])) return null;
+    if (await gitSucceeds(path, ['merge-base', '--is-ancestor', baseRef(job), 'HEAD'])) return { lease: own ? { expected: remote } : undefined };
 
     const from = (await git(path, ['rev-parse', 'HEAD'])).trim();
     let rebased: Awaited<ReturnType<typeof rebaseOnto>>;
@@ -435,11 +443,11 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     if (rebased.at === 'conflicted') {
       await abortRebase(path);
       await report(job, { type: 'ConflictDetected' });
-      return { conflicted: rebased.files, onto: base };
+      return { detail: { conflicted: rebased.files, onto: base } };
     }
     const head = (await git(path, ['rev-parse', 'HEAD'])).trim();
     await deps.store.baseTakenIn(job.id, from, head, { type: 'BaseRebased', head, remote });
-    return { rebased: { from, head, onto: base }, remote };
+    return { detail: { rebased: { from, head, onto: base }, remote } };
   };
 
   /**

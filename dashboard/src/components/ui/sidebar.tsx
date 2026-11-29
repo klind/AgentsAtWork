@@ -1,7 +1,7 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
-import { PanelLeftIcon } from "lucide-react"
+import { ChevronLeftIcon } from "lucide-react"
 import { Slot } from "radix-ui"
 
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -256,7 +256,9 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar, isMobile, openMobile, state } = useSidebar()
+  // A chevron toward where the sidebar goes: left to close it, right to open it.
+  const closed = isMobile ? !openMobile : state === "collapsed"
 
   return (
     <Button
@@ -271,7 +273,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <PanelLeftIcon />
+      <ChevronLeftIcon className={cn("transition-transform", closed && "rotate-180")} />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )

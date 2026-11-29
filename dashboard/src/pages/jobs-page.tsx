@@ -53,7 +53,7 @@ export function JobsPage() {
   return (
     <>
       <PageHeader>
-        <span className="font-medium">Jobs</span>
+        <span className="font-medium text-link">Jobs</span>
       </PageHeader>
       <div className="flex flex-col gap-4 p-4 md:p-6">
         {error && <Notice tone="bad">Cannot reach the runtime: {error}</Notice>}

@@ -1422,6 +1422,35 @@ describe('the effect handlers', () => {
     expect(git(remote, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(git(job.worktreePath!, 'rev-parse', 'HEAD'));
   });
 
+  it("push over the job's own published work after a rebase the conflict session settled, and take nothing in", async () => {
+    dryRun = false;
+    pushForReal = true;
+    sessionEnv = { PATH: '/usr/bin:/bin', HOME: home };
+    const job = await create();
+    let published = '';
+    let recorded: Promise<unknown> = Promise.resolve();
+    agent = afterFirstReview((cwd) => {
+      // As a park would have published it: pushed, and on record as the job's own.
+      git(cwd, 'push', '--quiet', remote, `HEAD:refs/heads/${BRANCH}`);
+      published = git(cwd, 'rev-parse', 'HEAD');
+      recorded = scenario.db
+        .insertInto('job_events')
+        .values({ job_id: job.id, at: new Date().toISOString(), kind: 'EffectExecuted', event_type: null, from_state: null, to_state: null, detail: JSON.stringify({ kind: 'publish-work', published: `https://example.test/${BRANCH}`, head: published }) })
+        .execute();
+      // The base moves in the same file, so the rebase stops and the conflict session settles it.
+      landOnBase('feature.ts');
+    });
+    const done = await carry(job);
+    await recorded;
+
+    expect(done.state).toBe('AwaitingCi');
+    expect(sessions.map(step)).toEqual(['plan', 'implement', 'review', 'conflict', 'review']);
+    expect((await scenario.path(job.id))).not.toContain('NeedsHuman');
+    expect(leases).toEqual([{ expected: published }]);
+    expect(git(remote, 'rev-parse', `refs/heads/${BRANCH}`)).toBe(git(done.worktreePath!, 'rev-parse', 'HEAD'));
+    expect(git(done.worktreePath!, 'rev-list', '--merges', 'HEAD')).toBe('');
+  });
+
   it('take in what a person pushed to the published branch before the first push, then build and review it before pushing', async () => {
     dryRun = false;
     pushForReal = true;
