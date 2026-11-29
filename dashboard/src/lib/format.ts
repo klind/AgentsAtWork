@@ -44,6 +44,15 @@ export function took(fromIso: string, toIso: string | null, now: number = Date.n
   return hours % 24 === 0 ? `${days} d` : `${days} d ${hours % 24} h`;
 }
 
+/** A length of time to the second under an hour: "3 s", "4 min 53 s", "2 h 5 min". */
+export function span(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return seconds % 60 === 0 ? `${minutes} min` : `${minutes} min ${seconds % 60} s`;
+  return took(new Date(0).toISOString(), new Date(seconds * 1000).toISOString());
+}
+
 /** A link only to an address on the web, never to anything a value could smuggle in. */
 export function webUrl(href: unknown): string | null {
   return typeof href === 'string' && /^https:\/\//.test(href) ? href : null;

@@ -10,6 +10,7 @@ import { JobActions } from '@/components/job-actions';
 import { Notice } from '@/components/notice';
 import { IssueLink } from '@/components/issue-link';
 import { StageBar } from '@/components/job/stage-bar';
+import { TimeBar } from '@/components/job/time-bar';
 import { FactBadge, StateBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -152,6 +153,8 @@ export function JobPage() {
             }
           />
         </div>
+
+        <TimeBar job={job} ledger={data.ledger} />
 
         <div ref={tabs} className="scroll-mt-4">
           <Card className="gap-4">

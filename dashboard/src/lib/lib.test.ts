@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './api';
 import { splitDiff } from './diff';
-import { took } from './format';
+import { span, took } from './format';
+import { timeSplit } from './time-split';
 import { checkSaid, describedSaid, lastExplanation, timeline, workSaid } from './ledger';
 import { settingGroups } from './settings';
 import { progressOf, stagesOf } from './stages';
@@ -188,5 +189,50 @@ describe('took', () => {
 
   it('counts to now for a job that has not ended', () => {
     expect(took(start, null, Date.parse('2026-11-29T10:30:00Z'))).toBe('30 min');
+  });
+});
+
+describe('where the time went', () => {
+  const at = (minute: number) => new Date(Date.parse('2026-11-29T15:00:00Z') + minute * 60_000).toISOString();
+  const move = (minute: number, from: string, to: string) => entry('Transition', { at: at(minute), from, to });
+
+  it('groups the states into stretches, a round per review, and ends at the merge', () => {
+    const ledger = [
+      entry('JobReceived', { at: at(0), to: 'Received' }),
+      move(1, 'Received', 'PreparingWorktree'),
+      move(2, 'PreparingWorktree', 'Implementing'),
+      move(10, 'Implementing', 'BuildGate'),
+      move(12, 'BuildGate', 'Reviewing'),
+      move(14, 'Reviewing', 'Fixing'),
+      move(16, 'Fixing', 'Reviewing'),
+      move(17, 'Reviewing', 'OpeningPullRequest'),
+      move(18, 'OpeningPullRequest', 'AwaitingCi'),
+      move(23, 'AwaitingCi', 'Merging'),
+      move(30, 'Merging', 'Merged'),
+    ];
+    const split = timeSplit({ createdAt: at(0), endedAt: at(30) }, ledger);
+    expect(split.segments.map((segment) => [segment.kind, segment.round, (segment.end - segment.start) / 60_000])).toEqual([
+      ['working', null, 12],
+      ['review', 1, 2],
+      ['working', null, 2],
+      ['review', 2, 1],
+      ['working', null, 1],
+      ['ci', null, 5],
+      ['merge', null, 7],
+    ]);
+    expect(split.totals).toEqual({ working: 15 * 60_000, review: 3 * 60_000, ci: 5 * 60_000, person: 0, merge: 7 * 60_000 });
+  });
+
+  it('runs a live job to now, and counts a park as time on a person', () => {
+    const ledger = [entry('JobReceived', { at: at(0), to: 'Received' }), move(1, 'Received', 'Implementing'), move(4, 'Implementing', 'NeedsHuman')];
+    const split = timeSplit({ createdAt: at(0), endedAt: null }, ledger, Date.parse(at(10)));
+    expect(split.segments.map((segment) => [segment.kind, (segment.end - segment.start) / 60_000])).toEqual([
+      ['working', 4],
+      ['person', 6],
+    ]);
+  });
+
+  it('writes a length to the second under an hour', () => {
+    expect([span(3_000), span(293_000), span(240_000), span(7_500_000)]).toEqual(['3 s', '4 min 53 s', '4 min', '2 h 5 min']);
   });
 });
