@@ -407,15 +407,19 @@ beside the page with its text; one over 256 KB shows its size only. Hidden files
 as `.git`, are left out. The page reads `GET /teampack`.
 
 **Architecture**, under TeamPack, draws how a job flows: every state of the runtime's state machine
-as a box, and every transition as an arrow, read from the machine itself through `GET /machine`,
-so a state or loop added to the code shows up without anyone redrawing it. Dashed amber arrows are
-loops back, each bounded by a cap. A dot walks a sample job from the issue to the merge, with one
-review fix and one red check; play, pause, and step it with the buttons above the drawing. The
-parts of the system the current state uses (tracker, harness, teampack, stack, code host,
-database) light up above it. Click a state to see what it does and every rule that leaves it, with
-its guards and the cap it spends. Arrows into NeedsHuman and Cancelled show with "Show parks and
-cancels". A state the drawing does not place yet is drawn at the bottom with a warning; where each
-box sits, its words, and the tour live in `dashboard/src/lib/architecture.ts`.
+as a box, and its transitions as arrows, read from the machine itself through `GET /machine`. It
+reads like text, left to right and then down, in three bands: build and check, the pull request is
+open, approve and merge. Every way back to BuildGate shares one dashed line between the first two
+bands. The arrows run in straight horizontal and vertical lines that do not cross, except once,
+where the machine leaves no other way. Dashed amber arrows go back, each bounded by a cap. Dots play out five sample jobs at
+once, each in its own color: a box lights up while a dot rests on it, the arrow a dot travels
+marches, and the parts of the system the lit states use (tracker, harness, teampack, stack, code
+host, database) light up above the drawing. Play, pause, double the speed, or restart with the
+buttons above it. Click a state to see what it does and every rule that leaves it, parks and
+cancels included, with its guards and the cap it spends. Where each box sits, the route of each
+arrow, the words, and the sample jobs live in `dashboard/src/lib/architecture.ts`; a state without
+a box shows along the bottom with a warning, and a transition without a route is named in a
+warning rather than drawn. The tests fail in both cases, and when two lines cross.
 
 The same actions are JSON endpoints, behind the same token:
 

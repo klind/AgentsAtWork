@@ -22,6 +22,198 @@
   }
 }
 
+/*
+ * The Architecture page's drawing (2026-11-29). The engine in architecture-page.tsx adds `hot` to
+ * a state's box while a dot rests on it and `live` to the arrow a dot travels.
+ */
+.arch {
+  --arch-build: var(--primary);
+  --arch-pr: var(--color-violet-500);
+  --arch-merge: var(--status-good);
+  --arch-park: var(--muted-foreground);
+}
+.arch-edge {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1.5;
+  opacity: 0.6;
+  transition:
+    stroke 0.3s,
+    opacity 0.3s;
+}
+.arch-edge.loop {
+  stroke: var(--status-warn);
+  stroke-dasharray: 5 4;
+}
+.arch-edge.live {
+  stroke: var(--primary);
+  stroke-width: 2.25;
+  stroke-dasharray: 7 5;
+  opacity: 1;
+  animation: arch-march 0.6s linear infinite;
+}
+@keyframes arch-march {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+.arch-gap {
+  fill: none;
+  stroke: var(--card);
+  stroke-width: 10;
+}
+.arch-tip {
+  fill: var(--muted-foreground);
+}
+.arch-tip.loop {
+  fill: var(--status-warn);
+}
+.arch-tip.live {
+  fill: var(--primary);
+}
+.arch-label {
+  font-size: 11px;
+  fill: var(--muted-foreground);
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  transition: fill 0.3s;
+}
+.arch-label.live {
+  fill: var(--link);
+}
+.arch-heading {
+  font-size: 17px;
+  font-weight: 600;
+  fill: var(--link);
+}
+.arch-heading.pr {
+  fill: var(--arch-pr);
+}
+.arch-heading.merge {
+  fill: var(--arch-merge);
+}
+.arch-box {
+  cursor: pointer;
+  outline: none;
+  --band: var(--arch-build);
+  /* Blue text uses the link token; the other phases' text is their own color. */
+  --band-text: var(--link);
+}
+.arch-box:not(.build) {
+  --band-text: var(--band);
+}
+.arch-box.pr {
+  --band: var(--arch-pr);
+}
+.arch-box.merge {
+  --band: var(--arch-merge);
+}
+.arch-box.park {
+  --band: var(--arch-park);
+}
+.arch-box.parked {
+  --band: var(--status-bad);
+}
+.arch-box .frame {
+  fill: var(--card);
+  stroke: color-mix(in oklab, var(--band) 60%, var(--border));
+  stroke-width: 1.5;
+  transition:
+    fill 0.3s,
+    stroke 0.3s;
+}
+.arch-box.unplaced .frame {
+  stroke-dasharray: 4 3;
+}
+.arch-box .session {
+  fill: var(--primary);
+}
+.arch-box .title {
+  font-size: 13px;
+  font-weight: 600;
+  fill: var(--foreground);
+  transition: fill 0.3s;
+}
+.arch-box .sub {
+  font-size: 10.5px;
+  fill: var(--muted-foreground);
+}
+.arch-box:hover .frame {
+  stroke: var(--band);
+}
+.arch-box.hot .frame {
+  fill: color-mix(in oklab, var(--band) 18%, var(--card));
+  stroke: var(--band);
+  stroke-width: 2.25;
+}
+.arch-box.hot .title {
+  fill: var(--band-text);
+}
+.arch-box:focus-visible .frame {
+  stroke: var(--ring);
+  stroke-width: 2.5;
+}
+.arch-chosen {
+  fill: none;
+  stroke: var(--foreground);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+.arch-particle {
+  pointer-events: none;
+}
+.arch-particle .core {
+  fill: var(--j);
+  stroke: var(--card);
+  stroke-width: 1.5;
+}
+.arch-particle .halo {
+  fill: var(--j);
+  opacity: 0.25;
+}
+.arch-swatch {
+  --arch-build: var(--primary);
+  --arch-pr: var(--color-violet-500);
+  --arch-merge: var(--status-good);
+  --arch-park: var(--muted-foreground);
+  border-color: var(--arch-build);
+}
+.arch-swatch.pr {
+  border-color: var(--arch-pr);
+}
+.arch-swatch.merge {
+  border-color: var(--arch-merge);
+}
+.arch-swatch.park {
+  border-color: var(--arch-park);
+}
+.j0 {
+  --j: var(--color-sky-500);
+}
+.j1 {
+  --j: var(--color-fuchsia-500);
+}
+.j2 {
+  --j: var(--color-lime-500);
+}
+.j3 {
+  --j: var(--color-orange-500);
+}
+.j4 {
+  --j: var(--color-teal-400);
+}
+.arch-journey {
+  background: var(--j);
+}
+@media (prefers-reduced-motion: reduce) {
+  .arch-edge.live {
+    animation: none;
+  }
+}
+
 @layer base {
   /* Code as it is written: no ligature may draw => as an arrow in a diff. */
   .font-mono,

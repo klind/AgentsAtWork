@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brokenHops, diagramOf, MEANING } from '../../dashboard/src/lib/architecture.js';
+import { brokenHops, crossings, diagramOf, MEANING, routeKeys, segmentsOf } from '../../dashboard/src/lib/architecture.js';
 import { machineGraph } from '../../src/runtime/machine/graph.js';
 import { STATES } from '../../src/runtime/machine/states.js';
 
@@ -23,20 +23,44 @@ describe('the architecture diagram against the state machine', () => {
     expect(STATES.filter((state) => MEANING[state] === undefined)).toEqual([]);
   });
 
-  it('walks a tour the machine can take, hop by hop', () => {
+  it('has a route for every arrow it draws, and no route left over', () => {
+    const diagram = diagramOf(graph);
+    expect(diagram.unrouted).toEqual([]);
+    const used = new Set(diagram.edges.map((edge) => edge.route));
+    expect(routeKeys().filter((key) => !used.has(key))).toEqual([]);
+  });
+
+  it('crosses no line but the one the machine forces, runs no line through a box, and overlaps no boxes', () => {
+    expect(crossings(diagramOf(graph))).toEqual([]);
+  });
+
+  it('plays journeys the machine can take, hop by hop', () => {
     expect(brokenHops(graph)).toEqual([]);
   });
 
-  it('draws the loops back as loops, and the repeated side trips only once', () => {
+  it('draws loops as loops, a move both ways on one line, and leaves out parks and repeated side trips', () => {
     const edges = diagramOf(graph).edges;
     const edge = (from: string, to: string) => edges.find((one) => one.from === from && one.to === to);
-    expect(edge('Fixing', 'BuildGate')).toMatchObject({ loop: true, repeat: false });
-    expect(edge('BuildGate', 'BuildGate')).toMatchObject({ loop: true, counters: ['build_repairs'] });
-    expect(edge('AwaitingCi', 'AddressingReview')).toMatchObject({ repeat: false });
-    expect(edge('ReadyToMerge', 'AddressingReview')).toMatchObject({ repeat: true });
-    expect(edge('Merging', 'Merged')).toMatchObject({ repeat: false });
-    expect(edge('AwaitingCi', 'Merged')).toMatchObject({ repeat: true });
+    expect(edge('Fixing', 'BuildGate')).toMatchObject({ loop: true, route: 'Fixing>BuildGate', reverse: false });
+    expect(edge('BuildGate', 'BuildGate')).toMatchObject({ loop: true, counters: expect.arrayContaining(['build_repairs']) });
+    expect(edge('Approving', 'Reviewing')).toMatchObject({ route: 'Reviewing>Approving', reverse: true });
+    expect(edge('Merging', 'Merged')).toBeDefined();
+    expect(edge('AwaitingCi', 'AddressingReview')).toBeDefined();
+    expect(edge('ReadyToMerge', 'AddressingReview')).toBeUndefined();
     expect(edge('AwaitingCi', 'AwaitingCi')).toBeUndefined();
+    expect(edges.filter((one) => one.to === 'NeedsHuman' || one.to === 'Cancelled')).toEqual([]);
+  });
+
+  it('finds a line through a box, overlapping boxes, and a route that uses more than straight runs', () => {
+    const diagram = diagramOf(graph);
+    expect(segmentsOf('M 0 0 H 10 V 20')).toEqual([
+      { x1: 0, y1: 0, x2: 10, y2: 0 },
+      { x1: 10, y1: 0, x2: 10, y2: 20 },
+    ]);
+    expect(() => segmentsOf('M 0 0 L 10 10')).toThrow(/only use M, H, and V/);
+    const movedTo = (y: number) => crossings({ ...diagram, nodes: diagram.nodes.map((node) => (node.name === 'Fixing' ? { ...node, y } : node)) });
+    expect(movedTo(375)).toEqual(expect.arrayContaining(['CoverageGate>BuildGate runs through Fixing']));
+    expect(movedTo(240).filter((problem) => problem.includes('overlaps'))).toEqual(['Reviewing overlaps Fixing']);
   });
 
   it('draws a state the layout does not know, rather than dropping it', () => {
