@@ -14,7 +14,6 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from '@/components/ui/sidebar';
-import { Separator } from '@/components/ui/separator';
 
 const PAGES = [
   { to: '/', label: 'Jobs', icon: ListTodo, end: false },
@@ -78,9 +77,8 @@ export function AppShell() {
 /** A page's title bar: the sidebar toggle, where the page is, and the theme toggle. */
 export function PageHeader({ children }: { children: React.ReactNode }) {
   return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
+    <header className="flex h-12 shrink-0 items-center gap-2 px-4">
       <SidebarTrigger className="-ml-1" />
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
       <div className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">{children}</div>
       <ThemeToggle />
     </header>

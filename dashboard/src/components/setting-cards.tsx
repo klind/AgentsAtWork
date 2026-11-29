@@ -17,7 +17,7 @@ export function SettingCards({ settings }: { settings: Record<string, unknown> }
   return settingGroups(settings).map((group) => (
     <Card key={group.name ?? ''} className="gap-2">
       <CardHeader>
-        <CardTitle className="text-primary">{heading(group.name)}</CardTitle>
+        <CardTitle className="text-link">{heading(group.name)}</CardTitle>
         {group.name === null && <CardDescription>The settings at the top of the file</CardDescription>}
       </CardHeader>
       <CardContent>

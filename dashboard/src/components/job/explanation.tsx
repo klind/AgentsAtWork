@@ -28,7 +28,7 @@ export function Explanation({ detail }: { detail: TriageDetail }) {
                   return (
                     <div key={link.url} className="mt-1">
                       {href ? (
-                        <a href={href} rel="noreferrer" target="_blank" className="text-primary hover:underline">
+                        <a href={href} rel="noreferrer" target="_blank" className="text-link hover:underline">
                           {link.label}
                         </a>
                       ) : (

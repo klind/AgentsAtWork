@@ -101,7 +101,7 @@ export function JobPage() {
               {pullRequest && (
                 <Badge variant="outline" asChild={pr !== null} className="rounded-md">
                   {pr ? (
-                    <a href={pr} rel="noreferrer" target="_blank" className="text-primary">
+                    <a href={pr} rel="noreferrer" target="_blank" className="text-link">
                       pull request #{pullRequest.number}, {pullRequest.state}
                     </a>
                   ) : (

@@ -122,7 +122,7 @@ function WorkRow({ entry, data, openSession, openRound }: { entry: LedgerEntry }
             {said.links.map((link, index) => (
               <li key={index}>
                 {webUrl(link.url) ? (
-                  <a className="text-primary hover:underline" href={webUrl(link.url)!} rel="noreferrer" target="_blank">
+                  <a className="text-link hover:underline" href={webUrl(link.url)!} rel="noreferrer" target="_blank">
                     {link.label}
                   </a>
                 ) : (

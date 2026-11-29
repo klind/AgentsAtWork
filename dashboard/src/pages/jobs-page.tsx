@@ -77,7 +77,7 @@ export function JobsPage() {
                 <TableRow key={job.id}>
                   <TableCell className="max-w-72 pl-6 whitespace-normal">
                     {/* The issue's title; a job from before titles were kept has only its name. */}
-                    <Link to={`/jobs/${encodeURIComponent(job.id)}`} className={cn('font-medium text-primary hover:underline', job.title === null && 'font-mono text-xs')}>
+                    <Link to={`/jobs/${encodeURIComponent(job.id)}`} className={cn('font-medium text-link hover:underline', job.title === null && 'font-mono text-xs')}>
                       {job.title ?? job.name}
                     </Link>
                     <div className="text-xs text-muted-foreground">

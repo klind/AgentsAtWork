@@ -52,7 +52,7 @@ export function TeampackPage() {
             <SettingCards settings={data.settings} />
             <Card className="gap-2">
               <CardHeader>
-                <CardTitle className="text-primary">Files</CardTitle>
+                <CardTitle className="text-link">Files</CardTitle>
                 <CardDescription>{plural(data.files.length, 'file', 'files')}; open one to read it</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">

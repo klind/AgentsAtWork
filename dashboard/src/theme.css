@@ -27,6 +27,8 @@
   --primary-foreground: var(--color-white);
   --secondary: var(--color-gray-100);
   --secondary-foreground: var(--color-gray-700);
+  /* Blue text (links, card headings), apart from primary so buttons and text can differ. */
+  --link: var(--color-blue-600);
   --muted: var(--color-gray-100);
   --muted-foreground: var(--color-gray-500);
   --accent: var(--color-gray-100);
@@ -78,6 +80,8 @@
   --primary-foreground: var(--color-white);
   --secondary: var(--color-gray-700);
   --secondary-foreground: var(--color-gray-50);
+  /* blue-600 is too dark to read as text on gray-800; Pet Parent Connect uses blue-400 for it. */
+  --link: var(--color-blue-400);
   --muted: var(--color-gray-700);
   --muted-foreground: var(--color-gray-400);
   --accent: var(--color-gray-700);
@@ -119,6 +123,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
+  --color-link: var(--link);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);

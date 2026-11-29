@@ -59,7 +59,7 @@ function FollowUpRow({ job, finding, done }: { job: Job; finding: Finding; done:
         <p className="text-sm text-muted-foreground">
           Filed {time(decision.at)} as{' '}
           {webUrl(decision.url) ? (
-            <a className="text-primary hover:underline" href={webUrl(decision.url)!} rel="noreferrer" target="_blank">
+            <a className="text-link hover:underline" href={webUrl(decision.url)!} rel="noreferrer" target="_blank">
               issue #{decision.issue}
             </a>
           ) : (
