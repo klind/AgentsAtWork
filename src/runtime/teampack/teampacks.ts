@@ -20,6 +20,11 @@ export interface TeampackSource {
    */
   of(commit: string | null): Teampack;
   /**
+   * The same teampack when it is loaded here, and null when it is not: an ended job's, or that of a
+   * job another runtime holds. For showing a job on the dashboard, which loads nothing.
+   */
+  loadedOf(commit: string | null): Teampack | null;
+  /**
    * Before a job's step runs: a job with no commit, under a teampack repository, takes the last good
    * commit, after the repository is brought up to date, and keeps it from then on. Answers the job
    * as it now is. A plain folder changes nothing.
@@ -29,7 +34,7 @@ export interface TeampackSource {
 
 /** The teampack of a plain folder, read once at start: every job runs under it. */
 export function fixedTeampack(teampack: Teampack): TeampackSource {
-  return { of: () => teampack, prepare: async (job) => job };
+  return { of: () => teampack, loadedOf: () => teampack, prepare: async (job) => job };
 }
 
 /** The teampack's repository cannot be used as configured. The message says what to change. */
@@ -104,6 +109,10 @@ export class TeampackRepository implements TeampackSource {
     const teampack = this.loaded.get(wanted);
     if (teampack === undefined) throw new Error(`teampack commit ${wanted} of ${this.options.repo} is not loaded; it is loaded before any job runs under it`);
     return teampack;
+  }
+
+  loadedOf(commit: string | null): Teampack | null {
+    return this.loaded.get(commit ?? this.good) ?? null;
   }
 
   async prepare(job: Job): Promise<Job> {

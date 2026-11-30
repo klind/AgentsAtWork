@@ -595,6 +595,7 @@ export class JobStore {
         guards: result.guards,
         effects: result.effects.map((e) => e.kind),
         ...(result.consumed ? { consumed: result.consumed } : {}),
+        ...(result.loop ? { loop: result.loop } : {}),
         ...(next.reason ? { reason: next.reason } : {}),
       },
     });

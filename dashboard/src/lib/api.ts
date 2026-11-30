@@ -40,6 +40,8 @@ export interface ListedJob extends Job {
   pullRequest: { number: number; url: string; state: 'open' | 'merged' | 'closed' } | null;
 }
 
+export type BudgetCap = 'job_cost_usd' | 'job_hours' | 'job_tokens' | 'job_turns';
+
 export interface RateLimitWait {
   account: string;
   limit: string;
@@ -142,6 +144,16 @@ export interface JobDetail {
   rounds: ReviewRound[];
   findings: Finding[];
   pullRequest: PullRequest | null;
+  /** The loops that can park the job. */
+  loops: Loop[];
+}
+
+/** A loop of a job: how often it ran since the job's creation or latest resume, and how often it may. */
+export interface Loop {
+  name: string;
+  used: number;
+  /** Null when the runtime does not have the job's teampack loaded, as for one that has ended. */
+  limit: number | null;
 }
 
 export interface DiffView {

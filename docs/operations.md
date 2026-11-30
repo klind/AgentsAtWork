@@ -355,7 +355,7 @@ with a runtime listening at that address. Vite serves the pages with live reload
 JSON calls on to the runtime. There is no default address: the runtime's is its `dashboard.bind`.
 
 The page at `/dashboard` lists every job by its issue's title, with its issue number and job name
-under it, and its state, spend, turns, and what it waits on. A job from before titles were kept
+under it, and its state, turns, and what it waits on. A job from before titles were kept
 (migration `0025_job_title`) shows its name instead. The list
 refreshes every two seconds. A state's dot is red when the job needs a person, yellow when it waits
 on someone else, and green once merged; while the runtime is at work on the job (a session, a gate,
@@ -367,7 +367,10 @@ progress, and have merged, and what every job has spent. Its buttons:
 - **Approve** and **Decline** on a job in `AwaitingApproval`. Approve opens the pull request;
   decline ends the job and leaves its branch on this machine only. Decline asks first.
 - **Resume** on a parked job (`NeedsHuman`). A resume gives the job a fresh budget. It is refused,
-  with the reason, for a park only a person's answer can lift while nothing is new (see below).
+  with the reason, for a park only a person's answer can lift while nothing is new (see below). On
+  the job's page, the Cost card of a job parked on its budget names the level that is used up and
+  says that Resume gives a full new budget. The Loops card shows the loop nearest its limit while the
+  job runs ("6 of 10", review rounds), and turns red when a loop's limit stopped the job.
 - **Cancel** on any job that has not ended. It asks first; a running session is stopped at once.
 
 A refused action shows the runtime's reason in a red line at the top of the page.

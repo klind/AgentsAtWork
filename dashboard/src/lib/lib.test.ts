@@ -4,7 +4,8 @@ import { codeSpans } from './code-spans';
 import { splitDiff } from './diff';
 import { span, took } from './format';
 import { timeSplit } from './time-split';
-import { checkSaid, describedSaid, disagreementOf, lastExplanation, timeline, workSaid } from './ledger';
+import { budgetNote, checkSaid, describedSaid, disagreementOf, lastExplanation, parkReason, timeline, workSaid } from './ledger';
+import { loopCard } from './loops';
 import { settingGroups } from './settings';
 import { progressOf, stagesOf } from './stages';
 import { isWorking, stateName, stateTone } from './states';
@@ -222,6 +223,48 @@ describe('a disagreement park', () => {
     expect(disagreementOf([park('cap'), entry('EffectExecuted', { detail: { declinedAgain: ['reviewer-1-1'] } })], findings)).toBeNull();
     const earlier = [park('disagreement'), entry('EffectExecuted', { detail: { declinedAgain: ['reviewer-1-1'] } }), entry('Transition', { from: 'NeedsHuman', to: 'Fixing' }), park('cap')];
     expect(disagreementOf(earlier, findings)).toBeNull();
+  });
+});
+
+describe('a park', () => {
+  const budget = { job_cost_usd: 25, job_hours: 6, job_tokens: 8_000_000, job_turns: 1500 };
+  const park = (eventType: string, event: Record<string, unknown> = {}, reason = 'why') =>
+    entry('Transition', { eventType, from: 'Implementing', to: 'NeedsHuman', detail: { event: { type: eventType, ...event }, reason } });
+
+  it('shows on the timeline why it happened, for every kind of park, and only at the park itself', () => {
+    expect(parkReason(park('BudgetExceeded', { cap: 'job_cost_usd' }, 'budget used up: cost, $25.10 of $25.00'))).toBe('budget used up: cost, $25.10 of $25.00');
+    expect(parkReason(park('ReviewRoundCompleted', { fixable: 1 }, 'cap reached: review_rounds'))).toBe('cap reached: review_rounds');
+    expect(parkReason(entry('Transition', { eventType: 'AutoMergeLabelAdded', from: 'NeedsHuman', to: 'NeedsHuman', detail: { reason: 'why' } }))).toBeNull();
+    expect(parkReason(entry('Transition', { from: 'AwaitingCi', to: 'WaitingOnBase', detail: { reason: 'the base is red' } }))).toBeNull();
+  });
+
+  it('says on the Cost card which level of the budget is used up, only when the last park was on the budget', () => {
+    const note = (cap: string) => budgetNote([park('BudgetExceeded', { cap, budget })]);
+    expect(note('job_cost_usd')).toBe('Stopped: budget of $25.00 used up. Resume gives a full new budget.');
+    expect(note('job_hours')).toContain('budget of 6 hours used up');
+    expect(note('job_tokens')).toContain('budget of 8.0M tokens used up');
+    expect(note('job_turns')).toContain('budget of 1,500 turns used up');
+    expect(budgetNote([park('BudgetExceeded', { cap: 'job_cost_usd' })])).toBe('Stopped: budget used up. Resume gives a full new budget.');
+    expect(budgetNote([park('BudgetExceeded', { cap: 'job_cost_usd', budget }), park('Fault')])).toBeNull();
+    expect(budgetNote([entry('JobReceived')])).toBeNull();
+  });
+});
+
+describe('the Loops card', () => {
+  const loop = (name: string, used: number, limit: number | null) => ({ name, used, limit });
+  const stop = (name?: string) => entry('Transition', { from: 'Reviewing', to: 'NeedsHuman', detail: name ? { loop: name } : {} });
+
+  it('shows the loop nearest its limit, and says so when none has run', () => {
+    expect(loopCard({ state: 'Reviewing' }, [loop('review_rounds', 6, 10), loop('build_repairs', 7, 100), loop('ci_fixes', 0, 4)], [])).toEqual({ value: '6 of 10', note: 'review rounds', stopped: false });
+    expect(loopCard({ state: 'Reviewing' }, [loop('review_rounds', 0, 10)], [])).toEqual({ value: '0', note: 'no repeats yet', stopped: false });
+    expect(loopCard({ state: 'Merged' }, [loop('review_rounds', 3, null), loop('ci_fixes', 1, null)], [])).toEqual({ value: '3', note: 'review rounds', stopped: false });
+  });
+
+  it('names the loop that stopped the job, only while that is why it waits', () => {
+    const loops = [loop('review_rounds', 10, 10), loop('conflict_resolutions', 2, 2)];
+    expect(loopCard({ state: 'NeedsHuman' }, loops, [stop('conflict_resolutions')])).toEqual({ value: '2 of 2', note: 'Stopped: 2 of 2 merge conflicts used. Resume counts from zero again.', stopped: true });
+    expect(loopCard({ state: 'NeedsHuman' }, loops, [stop('review_rounds'), stop()]).stopped).toBe(false);
+    expect(loopCard({ state: 'Reviewing' }, loops, [stop('review_rounds')]).stopped).toBe(false);
   });
 });
 

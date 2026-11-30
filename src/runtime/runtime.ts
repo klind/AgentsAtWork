@@ -345,6 +345,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     interviews: interviewStore,
     specReviews: specReviewStore,
     interviewsOn: () => source.of(null).roles[INTERVIEWER_ROLE] !== undefined,
+    capsOf: (job) => source.loadedOf(job.teampackCommit)?.policy.caps ?? null,
     logger,
     waits,
     resumeRefusal,

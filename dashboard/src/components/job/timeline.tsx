@@ -74,7 +74,7 @@ function TimelineList({ groups, data, openSession, openRound }: { groups: Return
       {groups.map(({ change, work }, index) => {
         const parked = change.to === 'NeedsHuman';
         const merged = change.to === 'Merged';
-        const reason = parked ? parkReason(change) : null;
+        const reason = parkReason(change);
         const last = index === groups.length - 1;
         return (
           <li key={change.seq} className="relative flex gap-3 pb-2 text-sm last:pb-0">

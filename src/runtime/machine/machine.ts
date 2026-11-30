@@ -1,7 +1,7 @@
 import type { EffectSpec } from './effects.js';
 import type { JobEvent } from './events.js';
 import type { JobSnapshot } from './job.js';
-import { zeroCounters, type Counters, type Policy } from './policy.js';
+import { zeroCounters, type Counter, type Counters, type Policy } from './policy.js';
 import { SESSION_STATES, isTerminal, type State } from './states.js';
 import { BACK, RESUME, TABLE, entryEffects, resumeTarget, type Ctx, type Rule } from './table.js';
 
@@ -16,6 +16,8 @@ export interface Accepted {
   guards: string[];
   /** On resume: what each loop had consumed before the caps were reset. */
   consumed?: Counters;
+  /** On a park because a loop reached its cap: that loop. */
+  loop?: Counter;
 }
 
 export interface Ignored {
@@ -62,6 +64,7 @@ export function transition(job: JobSnapshot, event: JobEvent, policy: Policy): T
   };
 
   if (rule.increment) next.counters[rule.increment] += 1;
+  if (rule.loop) result.loop = rule.loop;
   if (rule.coverageDone) next.coverageDone = true;
   if (rule.published) next.published = true;
   if (rule.rebased !== undefined) next.rebased = rule.rebased;

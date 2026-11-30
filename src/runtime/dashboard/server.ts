@@ -8,9 +8,11 @@ import { MAX_NOTE_CHARS, followUpIssue, unfixed } from '../followup/followup.js'
 import type { Config } from '../config/config.js';
 import type { JobEvent } from '../machine/events.js';
 import { machineGraph } from '../machine/graph.js';
+import { loopsOf } from '../machine/loops.js';
+import type { Counters } from '../machine/policy.js';
 import type { Logger } from '../log.js';
 import { spendOf, type Spend } from '../sessions/spend.js';
-import { DuplicateSpecError, JobNotFoundError, type JobStore, type NewJob } from '../store/job-store.js';
+import { DuplicateSpecError, JobNotFoundError, type Job, type JobStore, type NewJob } from '../store/job-store.js';
 import { InterviewNotFoundError, type Interview, type InterviewStore } from '../store/interview-store.js';
 import type { SpecReviewStore } from '../store/spec-review-store.js';
 import { INTERVIEWS_OFF, MAX_PRD_BYTES, issueOf } from '../interviews/text.js';
@@ -50,6 +52,8 @@ export interface DashboardDeps {
    * interviews are off: none starts or continues, and the ones there are can still be read.
    */
   interviewsOn: () => boolean;
+  /** The caps of the teampack a job runs under, for the Loops card, or null when it is not loaded here. */
+  capsOf: (job: Job) => Counters | null;
   /** The clock the People page counts today and the last days by. For tests. */
   now?: () => Date;
   /**
@@ -192,6 +196,7 @@ async function handle(deps: DashboardDeps, request: IncomingMessage, response: S
         rounds: reviewRounds(ledger),
         findings: await store.findings(id),
         pullRequest,
+        loops: loopsOf(job.counters, deps.capsOf(job)),
       });
     }
     case 'GET /jobs/:id/diff': {

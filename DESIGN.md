@@ -294,6 +294,27 @@ Terminal states are never left. Cancel and fault handling bind to every non-term
 
 - Every gate has a cap from config. Hitting a cap parks in `NeedsHuman` with a reason naming the
   cap. Resume from `NeedsHuman` resets the caps and logs what was consumed.
+- A park on the budget says so in plain words with the amounts, the job page's Cost card says it and
+  what Resume does, and the timeline names the level (decided by Kristian, 2026-11-30; a line under
+  the Resume button for every kind of park was tried and dropped, and the red box with the reason
+  above the cards is left out for a park on the budget, since the Cost card says it, on a red
+  background). Choices made without asking, for
+  Kristian to look at: the reason reads "budget used up: cost, $25.10 of $25.00" (or time, tokens,
+  turns), while a loop's park still says "cap reached"; the amounts count from the job's creation or
+  latest resume, and the `BudgetExceeded` event carries them with the budget; the Cost card says
+  "Stopped: budget of $25.00 used up. Resume gives a full new budget." in place of the token count,
+  for all four levels; the timeline shows the reason the runtime recorded with the state
+  change, for every park.
+- The job list has no Cost or Loops column (decided by Kristian, 2026-11-30); both are on the job's
+  page, and a parked job's reason stays under its state, in red.
+- The job's page has a Loops card on every job (decided by Kristian, 2026-11-30): the loop nearest its
+  limit, for example "6 of 10", review rounds; on a red background when a loop's limit stopped the
+  job, with "Stopped: 10 of 10 review rounds used. Resume counts from zero again." and no red box
+  above the cards. Choices made without asking, for Kristian to look at: the loops that never park
+  (`coverage_topups`, `question_rounds`) are left out; session recoveries show a limit of one more
+  than the cap, since past it a cut-off session gets one fresh session; a job whose teampack commit
+  is not loaded, as one that has ended, shows its count without a limit; a job parked before the
+  ledger kept the loop (2026-11-30) keeps the red box.
 - A resume also gives the job a fresh budget (decided 2026-10-04): cost, tokens, turns, and hours
   count from the job's latest resume, so pressing Resume on a job that parked on its budget is the
   person saying "spend more". The dashboard still shows what the job has spent over its whole life.

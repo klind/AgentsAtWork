@@ -1,3 +1,4 @@
+import { budgetReason } from './budget.js';
 import type { EffectSpec, SessionEffectPhase } from './effects.js';
 import type { EventOf, EventType, JobEvent } from './events.js';
 import type { JobSnapshot } from './job.js';
@@ -36,6 +37,8 @@ export interface Rule<E extends JobEvent = JobEvent> {
   when?: Guard[];
   to: State | typeof RESUME | typeof BACK;
   increment?: Counter;
+  /** On a rule that parks because a loop reached its cap: that loop, for the ledger. */
+  loop?: Counter;
   coverageDone?: true;
   published?: true;
   /** Whether the branch is rebased and unchanged since, right before the first push. Omitted means unchanged. */
@@ -97,7 +100,7 @@ const rebased: Guard = { name: 'rebased before the first push', test: ({ job }) 
 
 /** A loop body: runs while the counter is under its cap, parks once the cap is reached. */
 function capped<E extends JobEvent>(counter: Counter, rule: Rule<E>): Rule<E>[] {
-  const park: Rule<E> = { to: 'NeedsHuman', reason: () => `cap reached: ${counter}` };
+  const park: Rule<E> = { to: 'NeedsHuman', loop: counter, reason: () => `cap reached: ${counter}` };
   if (rule.when) park.when = rule.when;
   return [{ ...rule, when: [...(rule.when ?? []), underCap(counter)], increment: counter }, park];
 }
@@ -253,6 +256,7 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
       { when: [underCap('migrations')], to: 'BuildGate', increment: 'migrations', rebased: false },
       {
         to: 'NeedsHuman',
+        loop: 'migrations',
         rebased: false,
         reason: () => 'cap reached: migrations (does the migration check still report pending changes?)',
       },
@@ -414,7 +418,7 @@ function shared(state: State): RuleMap {
         effects: () => [{ kind: 'remember-park' }, { kind: 'notify', about: 'parked' }],
       },
     ];
-    rules.BudgetExceeded = [{ to: 'NeedsHuman', reason: ({ event }) => `cap reached: ${event.cap}` }];
+    rules.BudgetExceeded = [{ to: 'NeedsHuman', reason: ({ event }) => budgetReason(event) }];
   }
   if (SESSION_STATES.has(state)) {
     rules.SessionInterrupted = [
@@ -438,7 +442,7 @@ function shared(state: State): RuleMap {
         increment: 'session_recoveries',
         effects: () => [{ kind: 'recover-session', mode: 'reground' }],
       },
-      { to: 'NeedsHuman', reason: () => 'cap reached: session_recoveries' },
+      { to: 'NeedsHuman', loop: 'session_recoveries', reason: () => 'cap reached: session_recoveries' },
     ];
     // No account or model hopping: park, and come back when the limit resets.
     rules.RateLimited = [

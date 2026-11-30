@@ -9,6 +9,7 @@ import type { HarnessAdapter } from '../../src/adapters/harness/harness.js';
 import type { Config } from '../../src/runtime/config/config.js';
 import { createDashboard, type DashboardDeps } from '../../src/runtime/dashboard/server.js';
 import { silentLogger } from '../../src/runtime/log.js';
+import { DEFAULT_POLICY } from '../../src/runtime/machine/policy.js';
 import { InterviewStore } from '../../src/runtime/store/interview-store.js';
 import { SpecReviewStore } from '../../src/runtime/store/spec-review-store.js';
 import { BUILT_PAGE, fakeDashboardBuild } from '../support/dashboard-build.js';
@@ -41,7 +42,7 @@ afterEach(() => scenario.close());
 
 /** A dashboard over the scenario's store, listening on a free port, and a way to call it. */
 async function serve(changes: Partial<DashboardDeps> = {}) {
-  const server = createDashboard({ config: CONFIG, store: scenario.store, interviews: new InterviewStore(scenario.db), specReviews: new SpecReviewStore(scenario.db), interviewsOn: () => true, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', dashboardDir: fakeDashboardBuild(), ...changes });
+  const server = createDashboard({ config: CONFIG, store: scenario.store, interviews: new InterviewStore(scenario.db), specReviews: new SpecReviewStore(scenario.db), interviewsOn: () => true, capsOf: () => DEFAULT_POLICY.caps, logger: silentLogger, jobView: { runtimeRoot: '/nowhere', harnesses: {} }, dashboardUrl: 'http://127.0.0.1:5199/dashboard', dashboardDir: fakeDashboardBuild(), ...changes });
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
   const call = async (path: string, method = 'GET', payload?: unknown) => {
@@ -217,6 +218,30 @@ describe('a job at the end of a dry run', () => {
       expect(await ended(real.id)).toBe(false);
     } finally {
       await close();
+    }
+  });
+});
+
+describe('the loops of a job', () => {
+  it('are sent with how often each ran and may run, but for the two that never park, and without limits when the teampack is not loaded', async () => {
+    const job = await scenario.job();
+    const loops = async (call: Awaited<ReturnType<typeof serve>>['call']) => (await call(`/jobs/${job.id}`)).json.loops as { name: string; used: number; limit: number | null }[];
+    const known = await serve();
+    try {
+      const sent = await loops(known.call);
+      expect(sent.find((loop) => loop.name === 'review_rounds')).toEqual({ name: 'review_rounds', used: 0, limit: 10 });
+      // One more than its cap: past it a cut-off session gets one fresh session before the job parks.
+      expect(sent.find((loop) => loop.name === 'session_recoveries')).toEqual({ name: 'session_recoveries', used: 0, limit: 2 });
+      expect(sent.map((loop) => loop.name)).not.toContain('coverage_topups');
+      expect(sent.map((loop) => loop.name)).not.toContain('question_rounds');
+    } finally {
+      await known.close();
+    }
+    const unknown = await serve({ capsOf: () => null });
+    try {
+      expect((await loops(unknown.call)).every((loop) => loop.limit === null)).toBe(true);
+    } finally {
+      await unknown.close();
     }
   });
 });

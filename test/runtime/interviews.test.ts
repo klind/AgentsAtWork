@@ -279,6 +279,7 @@ describe('the interviews API', () => {
       interviews: store,
       specReviews: new SpecReviewStore(scenario.db),
       interviewsOn: () => changes.on ?? true,
+      capsOf: () => null,
       logger: silentLogger,
       jobView: { runtimeRoot: '/nowhere', harnesses: {} },
       dashboardUrl: 'http://127.0.0.1:5199/dashboard',

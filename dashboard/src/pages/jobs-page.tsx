@@ -84,7 +84,6 @@ export function JobsPage() {
                 <TableHead className="pl-6">Job</TableHead>
                 <TableHead>State</TableHead>
                 <TableHead>Pull request</TableHead>
-                <TableHead className="text-right">Cost</TableHead>
                 <TableHead className="text-right">Turns</TableHead>
                 <TableHead className="text-right">Duration</TableHead>
                 <TableHead className="pr-6" />
@@ -107,7 +106,7 @@ export function JobsPage() {
                     <StateBadge state={job.state} dryRunEnded={job.dryRunEnded} />
                     {/* Two lines at most: a park's reason can run to paragraphs, which the job's page shows in full. */}
                     {why(job) !== null && (
-                      <div title={why(job) ?? undefined} className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                      <div title={why(job) ?? undefined} className={cn('mt-1 line-clamp-2 text-xs', job.state === 'NeedsHuman' ? 'text-status-bad' : 'text-muted-foreground')}>
                         {why(job)}
                       </div>
                     )}
@@ -115,7 +114,6 @@ export function JobsPage() {
                   <TableCell>
                     <PullRequestLink pullRequest={job.pullRequest} />
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{money(job.spend.costUsd)}</TableCell>
                   <TableCell className="text-right tabular-nums">{job.spend.turns}</TableCell>
                   <TableCell
                     className="text-right whitespace-nowrap text-muted-foreground tabular-nums"
@@ -138,7 +136,7 @@ export function JobsPage() {
               ))}
               {data && jobs.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
                     No jobs yet. Assign an issue to the coder, or file a spec with agentsatwork submit.
                   </TableCell>
                 </TableRow>

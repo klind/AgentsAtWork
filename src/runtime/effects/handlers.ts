@@ -11,7 +11,8 @@ import type { Executor } from '../executor/executor.js';
 import type { ContainerOptions } from '../executor/container.js';
 import type { Logger } from '../log.js';
 import type { EffectSpec, Phase } from '../machine/effects.js';
-import type { BudgetCap, EventOf, JobEvent, RedBaseCheck } from '../machine/events.js';
+import { budgetReason } from '../machine/budget.js';
+import type { BudgetCap, BudgetSpent, EventOf, JobEvent, RedBaseCheck } from '../machine/events.js';
 import { isTerminal, type State } from '../machine/states.js';
 import type { Teampack } from '../teampack/teampack.js';
 import type { TeampackSource } from '../teampack/teampacks.js';
@@ -1570,7 +1571,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
    * that is used up (safety invariant 8). Spend is read from the transcripts on disk first, so a
    * run the runtime did not see end, because it crashed, is still counted.
    */
-  const budget = async (job: Job): Promise<{ cap: BudgetCap | null; spent: Spend & { hours: number } }> => {
+  const budget = async (job: Job): Promise<{ cap: BudgetCap | null; spent: BudgetSpent }> => {
     for (const run of await deps.store.sessions(job.id)) {
       const result = deps.harnesses[run.harness]?.reconstruct(run.transcriptPath);
       if (result) await deps.store.sessionBooked(run.transcriptPath, result);
@@ -1582,6 +1583,13 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const now = deps.store.time();
     const hours = (now.getTime() - Date.parse(since) - redBase.waitedOnBase(await deps.store.ledger(job.id), since, now)) / 3_600_000;
     return { cap: reachedCap(spend, hours, teampackOf(job).budget), spent: { ...spend, hours: Math.round(hours * 100) / 100 } };
+  };
+
+  /** Park a job that is past a level of its budget, with what it used and what it had. */
+  const outOfBudget = async (job: Job, cap: BudgetCap, spent: BudgetSpent): Promise<Detail> => {
+    const event: EventOf<'BudgetExceeded'> = { type: 'BudgetExceeded', cap, spent, budget: teampackOf(job).budget };
+    await report(job, event);
+    return { skipped: budgetReason(event), spent, budget: event.budget };
   };
 
   const summary = (runs: readonly SessionRun[]) => ({
@@ -2459,10 +2467,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     }
 
     const { cap, spent } = await budget(job);
-    if (cap !== null) {
-      await report(job, { type: 'BudgetExceeded', cap });
-      return { skipped: `cap reached: ${cap}`, spent, budget: teampackOf(job).budget };
-    }
+    if (cap !== null) return await outOfBudget(job, cap, spent);
     writeFileSync(join(ctx.worktree, MIGRATION_LOG_FILE), stack.trimLog(outcome.result?.log ?? ''));
     const situation = added
       ? `The repository's migration command ran and wrote files that nobody has read yet, and left them uncommitted: ${left.slice(0, 10).map((line) => line.slice(3)).join(', ')}${left.length > 10 ? ` and ${left.length - 10} more` : ''}. Check them and commit them.`
@@ -2489,10 +2494,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     // middle of one. A job past a level parks with the level named.
     if ((PAID as readonly string[]).includes(spec.kind)) {
       const { cap, spent } = await budget(job);
-      if (cap !== null) {
-        await report(job, { type: 'BudgetExceeded', cap });
-        return { skipped: `cap reached: ${cap}`, spent, budget: teampackOf(job).budget };
-      }
+      if (cap !== null) return await outOfBudget(job, cap, spent);
     }
 
     const stop = new AbortController();

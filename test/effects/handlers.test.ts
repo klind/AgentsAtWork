@@ -589,10 +589,14 @@ describe('the effect handlers', () => {
     const parked = await run();
 
     // The engineer's session and the review came to 0.2 dollars, so the fix session does not start.
-    expect(parked).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: job_cost_usd' });
+    const reason = 'budget used up: cost, $0.20 of $0.15';
+    expect(parked).toMatchObject({ state: 'NeedsHuman', reason });
+    // The job's page reads the reason and the budget from the park's own ledger entry.
+    const park = (await scenario.store.ledger(parked.id)).find((entry) => entry.eventType === 'BudgetExceeded')!;
+    expect(park.detail).toMatchObject({ reason, event: { cap: 'job_cost_usd', budget: { ...TEAMPACK.budget, job_cost_usd: 0.15 } } });
     expect(sessions.map(step)).toEqual(['plan', 'implement', 'review']);
     const skipped = (await executed(parked)).find((detail) => detail.skipped !== undefined)!;
-    expect(skipped).toMatchObject({ kind: 'session', skipped: 'cap reached: job_cost_usd', spent: { turns: 15 }, budget: { job_cost_usd: 0.15 } });
+    expect(skipped).toMatchObject({ kind: 'session', skipped: reason, spent: { turns: 15 }, budget: { job_cost_usd: 0.15 } });
 
     scenario.advance(1000);
     await scenario.store.apply(parked.id, { type: 'ResumeRequested', by: 'test' });
@@ -608,13 +612,13 @@ describe('the effect handlers', () => {
   it('park a job whose hours are used up, and one that is out of turns', async () => {
     const late = await create();
     scenario.advance(TEAMPACK.budget.job_hours * 3_600_000);
-    expect(await carry(late)).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: job_hours' });
+    expect(await carry(late)).toMatchObject({ state: 'NeedsHuman', reason: expect.stringMatching(/^budget used up: time, /) });
     expect(sessions).toEqual([]);
 
     await scenario.store.apply(late.id, { type: 'CancelRequested', by: 'test' });
     await scenario.close();
     await start({ ...TEAMPACK, budget: { ...TEAMPACK.budget, job_turns: 10 } });
-    expect(await run()).toMatchObject({ state: 'NeedsHuman', reason: 'cap reached: job_turns' });
+    expect(await run()).toMatchObject({ state: 'NeedsHuman', reason: 'budget used up: turns, 10 of 10 turns' });
     expect(sessions.map(step)).toEqual(['plan', 'implement']);
   });
 

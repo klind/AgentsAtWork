@@ -19,7 +19,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePoll } from '@/hooks/use-poll';
 import { jobPath, type JobDetail } from '@/lib/api';
 import { ago, money, plural, time, tokens, webUrl } from '@/lib/format';
-import { disagreementOf, lastExplanation } from '@/lib/ledger';
+import { budgetNote, disagreementOf, lastExplanation } from '@/lib/ledger';
+import { loopCard } from '@/lib/loops';
 import { DRY_RUN_ENDED, isEnded } from '@/lib/states';
 import { cn } from 'cn';
 
@@ -70,6 +71,8 @@ export function JobPage() {
   const { job, pullRequest } = data;
   const explanation = job.state === 'NeedsHuman' ? lastExplanation(data.ledger) : null;
   const disagreed = job.state === 'NeedsHuman' ? disagreementOf(data.ledger, data.findings) : null;
+  const outOfBudget = job.state === 'NeedsHuman' ? budgetNote(data.ledger) : null;
+  const loops = loopCard(job, data.loops, data.ledger);
   // A disagreement's reason runs every finding together; the card names them one by one instead.
   const parkedFor = disagreed ? `the engineer and the reviewer disagree on ${plural(disagreed.length, 'finding', 'findings')}` : job.reason;
   const pr = pullRequest ? webUrl(pullRequest.url) : null;
@@ -113,7 +116,8 @@ export function JobPage() {
           <StageBar job={job} ledger={data.ledger} />
         </div>
 
-        {job.reason && !explanation && !disagreed && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
+        {/* A park on the budget is said on the Cost card instead, and one on a loop's limit on the Loops card. */}
+        {job.reason && !explanation && !disagreed && !outOfBudget && !loops.stopped && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
         {job.dryRunEnded && !job.reason && <Notice tone="warn">{DRY_RUN_ENDED}</Notice>}
 
         {(explanation || disagreed) && (
@@ -130,9 +134,10 @@ export function JobPage() {
 
         <FollowUps job={job} findings={data.findings} done={done} />
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <Figure label="Cost" value={money(job.spend.costUsd)} note={tokens(job.spend.tokens)} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <Figure label="Cost" value={money(job.spend.costUsd)} note={outOfBudget ?? tokens(job.spend.tokens)} bad={outOfBudget !== null} />
           <Figure label="Turns" value={String(job.spend.turns)} note={plural(data.sessions.length, 'session', 'sessions')} />
+          <Figure label="Loops" value={loops.value} note={loops.note} bad={loops.stopped} />
           <Figure
             label={isEnded(job.state) ? 'Took' : 'Running for'}
             value={ago(job.createdAt, job.endedAt ? Date.parse(job.endedAt) : Date.now())}
@@ -230,16 +235,17 @@ function Crumbs({ name }: { name: string }) {
   );
 }
 
-function Figure({ label, value, note }: { label: string; value: ReactNode; note: string }) {
+/** One figure of the job. A `bad` one is why the job waits for a person, on a red card. */
+function Figure({ label, value, note, bad = false }: { label: string; value: ReactNode; note: string; bad?: boolean }) {
   return (
     // min-w-0 lets the card shrink inside the grid, so a long note wraps inside the card instead of
     // running past its edge.
-    <Card className="min-w-0 gap-2 py-5">
+    <Card className={cn('min-w-0 gap-2 py-5', bad && 'border-status-bad/50 bg-status-bad/25')}>
       <CardHeader>
-        <CardDescription>{label}</CardDescription>
+        <CardDescription className={cn(bad && 'text-foreground')}>{label}</CardDescription>
         <CardTitle className="text-2xl font-semibold tabular-nums">{value}</CardTitle>
       </CardHeader>
-      <CardFooter className="min-w-0 text-sm break-words text-muted-foreground">{note}</CardFooter>
+      <CardFooter className={cn('min-w-0 text-sm break-words', bad ? 'text-foreground' : 'text-muted-foreground')}>{note}</CardFooter>
     </Card>
   );
 }

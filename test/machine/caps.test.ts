@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { JobEvent } from '../../src/runtime/machine/events.js';
+import type { BudgetCap, JobEvent } from '../../src/runtime/machine/events.js';
 import { transition } from '../../src/runtime/machine/machine.js';
 import { DEFAULT_POLICY, zeroCounters } from '../../src/runtime/machine/policy.js';
 import { drive, newJob, repeat } from '../support/drive.js';
 
 const caps = DEFAULT_POLICY.caps;
+
+const outOfBudget = (cap: BudgetCap): JobEvent => ({
+  type: 'BudgetExceeded',
+  cap,
+  spent: { costUsd: 25.1, tokens: 8_012_345, turns: 1512, hours: 6.02 },
+  budget: { job_cost_usd: 25, job_tokens: 8_000_000, job_turns: 1500, job_hours: 6 },
+});
 
 describe('caps park rather than error', () => {
   it('parks when build repairs run out', () => {
@@ -20,13 +27,27 @@ describe('caps park rather than error', () => {
     expect(effects).toEqual([{ kind: 'kill-session' }, { kind: 'publish-work' }, { kind: 'triage' }, { kind: 'notify', about: 'parked' }]);
   });
 
+  it('names the loop that reached its cap, for every loop that parks, and none on another park', () => {
+    const spent = { ...zeroCounters(), build_repairs: caps.build_repairs, migrations: caps.migrations, session_recoveries: caps.session_recoveries + 1 };
+    const loop = (state: 'BuildGate' | 'Migrating' | 'Implementing', event: JobEvent) => {
+      const result = transition(newJob({ state, counters: spent }), event, DEFAULT_POLICY);
+      if (!result.accepted) throw new Error(result.why);
+      expect(result.to).toBe('NeedsHuman');
+      return result.loop;
+    };
+    expect(loop('BuildGate', { type: 'BuildFailed' })).toBe('build_repairs');
+    expect(loop('Migrating', { type: 'MigrationCompleted' })).toBe('migrations');
+    expect(loop('Implementing', { type: 'SessionInterrupted' })).toBe('session_recoveries');
+    expect(loop('Implementing', { type: 'Fault', reason: 'harness crashed' })).toBeUndefined();
+  });
+
   it('publishes nothing at a park once the pull request holds the work', () => {
     const { effects } = drive(newJob({ state: 'FixingCi', published: true }), [{ type: 'Fault', reason: 'harness crashed' }]);
     expect(effects).toEqual([{ kind: 'kill-session' }, { kind: 'triage' }, { kind: 'notify', about: 'parked' }]);
   });
 
   it('explains every park before telling of it, but the one it lifts by itself after a usage limit', () => {
-    const budget = drive(newJob({ state: 'Reviewing', published: true }), [{ type: 'BudgetExceeded', cap: 'job_cost_usd' }]);
+    const budget = drive(newJob({ state: 'Reviewing', published: true }), [outOfBudget('job_cost_usd')]);
     expect(budget.effects).toEqual([{ kind: 'kill-session' }, { kind: 'triage' }, { kind: 'notify', about: 'parked' }]);
     const limited = drive(newJob({ state: 'Implementing', published: true }), [{ type: 'RateLimited', resetAt: '2026-09-19T18:00:00Z' }]);
     expect(limited.effects.some((effect) => effect.kind === 'triage')).toBe(false);
@@ -127,10 +148,16 @@ describe('caps park rather than error', () => {
     expect(later.effects).toEqual([]);
   });
 
-  it('parks on a job-wide budget cap from any working state', () => {
-    const { job } = drive(newJob({ state: 'Implementing' }), [{ type: 'BudgetExceeded', cap: 'job_cost_usd' }]);
-    expect(job.state).toBe('NeedsHuman');
-    expect(job.reason).toBe('cap reached: job_cost_usd');
+  it('parks on a job-wide budget cap from any working state, saying which level and how much was used', () => {
+    const reason = (cap: BudgetCap) => {
+      const { job } = drive(newJob({ state: 'Implementing' }), [outOfBudget(cap)]);
+      expect(job.state).toBe('NeedsHuman');
+      return job.reason;
+    };
+    expect(reason('job_cost_usd')).toBe('budget used up: cost, $25.10 of $25.00');
+    expect(reason('job_hours')).toBe('budget used up: time, 6.02 of 6 hours');
+    expect(reason('job_tokens')).toBe('budget used up: tokens, 8,012,345 of 8,000,000 tokens');
+    expect(reason('job_turns')).toBe('budget used up: turns, 1,512 of 1,500 turns');
   });
 });
 

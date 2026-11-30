@@ -3,7 +3,8 @@
  * one queued, the park's explanation, and what each piece of work did. Ported from the page the
  * runtime embedded before (decided 2026-11-21 and 2026-11-22).
  */
-import type { Finding, LedgerEntry } from './api';
+import type { BudgetCap, Finding, LedgerEntry } from './api';
+import { money, plural, tokens } from './format';
 
 export interface TimelineGroup {
   change: LedgerEntry;
@@ -91,11 +92,32 @@ export function disagreementOf(ledger: readonly LedgerEntry[], findings: readonl
   return named.length > 0 ? named : null;
 }
 
-/** Why a state change parked the job, from the event that moved it. */
+/** Why a state change parked the job, as the runtime recorded it with the change. */
 export function parkReason(change: LedgerEntry): string | null {
-  const event = change.detail.event as Record<string, unknown> | undefined;
-  const reason = event?.reason ?? event?.why;
-  return typeof reason === 'string' ? reason : null;
+  if (change.to !== 'NeedsHuman' || change.from === 'NeedsHuman') return null;
+  return typeof change.detail.reason === 'string' ? change.detail.reason : null;
+}
+
+type Budget = Record<BudgetCap, number>;
+
+/**
+ * While a job is parked on its budget, what the Cost card says: the level that is used up and that
+ * Resume gives a new budget. Null for any other park. A park from before the event kept the budget
+ * (2026-11-30) says it without the figure.
+ */
+export function budgetNote(ledger: readonly LedgerEntry[]): string | null {
+  const park = ledger.findLast((entry) => entry.kind === 'Transition' && entry.to === 'NeedsHuman' && entry.from !== 'NeedsHuman');
+  if (park?.eventType !== 'BudgetExceeded') return null;
+  const { cap, budget } = park.detail.event as { cap: BudgetCap; budget?: Budget };
+  const of = budget ? ` of ${level(cap, budget[cap])}` : '';
+  return `Stopped: budget${of} used up. Resume gives a full new budget.`;
+}
+
+function level(cap: BudgetCap, value: number): string {
+  if (cap === 'job_cost_usd') return money(value);
+  if (cap === 'job_hours') return plural(value, 'hour', 'hours');
+  if (cap === 'job_tokens') return tokens(value);
+  return `${value.toLocaleString('en-US')} turns`;
 }
 
 export interface WorkLink {

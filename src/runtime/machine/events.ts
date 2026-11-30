@@ -96,7 +96,8 @@ export type JobEvent =
   // finding a second time after the reviewer kept it open, or says a person's change request needs a
   // person. Told apart from a fault so a resume with nothing new since can be refused.
   | { type: 'PersonNeeded'; about: PersonNeededAbout; reason: string }
-  | { type: 'BudgetExceeded'; cap: BudgetCap }
+  // `spent` is what the job used since it was created or last resumed, and `budget` the levels it has.
+  | { type: 'BudgetExceeded'; cap: BudgetCap; spent: BudgetSpent; budget: Record<BudgetCap, number> }
   | { type: 'CancelRequested'; by: string }
   | { type: 'ResumeRequested'; by: string };
 
@@ -119,3 +120,11 @@ export type PersonNeededAbout = 'disagreement' | 'change-request';
 
 /** The job-wide budget levels of DESIGN.md section 9, invariant 8. Measured outside the machine. */
 export type BudgetCap = 'job_hours' | 'job_cost_usd' | 'job_tokens' | 'job_turns';
+
+/** What a job has used of each level of its budget. */
+export interface BudgetSpent {
+  costUsd: number;
+  tokens: number;
+  turns: number;
+  hours: number;
+}
