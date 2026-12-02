@@ -307,6 +307,11 @@ Terminal states are never left. Cancel and fault handling bind to every non-term
   change, for every park.
 - The job list has no Cost or Loops column (decided by Kristian, 2026-11-30); both are on the job's
   page, and a parked job's reason stays under its state, in red.
+- The job list shows 25 jobs per page, newest first (asked by Kristian, 2026-12-02); the figures
+  above it still count every job. Choices made without asking, for Kristian to look at: the pages
+  are cut in the browser from the one `GET /jobs` answer, not by the runtime; the page is in the
+  address as `?page=2`, so the back button from a job returns to it; the footer shows "26–31 of 31"
+  with Newer and Older buttons and "Page 2 of 2", and is left out when one page holds every job.
 - The job's page has a Loops card on every job (decided by Kristian, 2026-11-30): the loop nearest its
   limit, for example "6 of 10", review rounds; on a red background when a loop's limit stopped the
   job, with "Stopped: 10 of 10 review rounds used. Resume counts from zero again." and no red box

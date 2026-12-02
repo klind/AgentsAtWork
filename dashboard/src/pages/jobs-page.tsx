@@ -1,10 +1,12 @@
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { PageHeader } from '@/components/app-shell';
 import { IssueLink } from '@/components/issue-link';
 import { JobActions } from '@/components/job-actions';
 import { Notice } from '@/components/notice';
 import { StateBadge, ToneBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { usePoll } from '@/hooks/use-poll';
@@ -20,6 +22,9 @@ function why(job: ListedJob): string | null {
   const undecided = job.undecidedFindings;
   return undecided > 0 ? `${plural(undecided, 'unfixed finding', 'unfixed findings')} to file or dismiss` : null;
 }
+
+/** How many jobs one page of the table shows, newest first. */
+const PAGE_SIZE = 25;
 
 /** "#12 open", linked to the pull request on GitHub; nothing before one is opened. */
 function PullRequestLink({ pullRequest }: { pullRequest: ListedJob['pullRequest'] }) {
@@ -49,6 +54,16 @@ export function JobsPage() {
   const running = jobs.filter((job) => !isEnded(job.state) && job.state !== 'NeedsHuman' && !job.dryRunEnded).length;
   const merged = jobs.filter((job) => job.state === 'Merged').length;
   const spent = jobs.reduce((sum, job) => sum + job.spend.costUsd, 0);
+
+  // The page is in the address (?page=2), so the back button from a job returns to the same page.
+  // The figures above count every job; only the table is split into pages.
+  const [params, setParams] = useSearchParams();
+  const pages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE));
+  const asked = Number.parseInt(params.get('page') ?? '1', 10);
+  const page = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), pages) : 1;
+  const first = (page - 1) * PAGE_SIZE;
+  const shown = jobs.slice(first, first + PAGE_SIZE);
+  const goTo = (next: number) => setParams(next === 1 ? {} : { page: String(next) });
 
   return (
     <>
@@ -90,7 +105,7 @@ export function JobsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {jobs.map((job) => (
+              {shown.map((job) => (
                 <TableRow key={job.id}>
                   <TableCell className="max-w-72 pl-6 whitespace-normal">
                     {/* The issue's title; a job from before titles were kept has only its name. */}
@@ -143,6 +158,26 @@ export function JobsPage() {
               )}
             </TableBody>
           </Table>
+          {pages > 1 && (
+            <CardFooter className="justify-between gap-4 border-t py-3 pl-6">
+              <span className="text-sm text-muted-foreground tabular-nums">
+                {first + 1}–{first + shown.length} of {jobs.length}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button variant="outline" size="sm" disabled={page === 1} onClick={() => goTo(page - 1)}>
+                  <ChevronLeft />
+                  Newer
+                </Button>
+                <span className="text-sm text-muted-foreground tabular-nums">
+                  Page {page} of {pages}
+                </span>
+                <Button variant="outline" size="sm" disabled={page === pages} onClick={() => goTo(page + 1)}>
+                  Older
+                  <ChevronRight />
+                </Button>
+              </div>
+            </CardFooter>
+          )}
         </Card>
       </div>
     </>
