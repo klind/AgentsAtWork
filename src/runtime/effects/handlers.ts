@@ -127,6 +127,15 @@ type Detail = Record<string, unknown>;
 type Handler<K extends EffectSpec['kind']> = (job: Job, spec: Extract<EffectSpec, { kind: K }>) => Promise<Detail>;
 
 /** Where a failed gate leaves what the command printed, for the repair session. */
+/**
+ * What the reviewers of a pull request taken over are told in place of the plan's list (assumption
+ * 123 (f) and (g)): there is no plan and no engineer's account, and every requirement is their own.
+ */
+const TAKEN_OVER_NO_PLAN =
+  "(None. This job took over a pull request a person opened, so there is no plan, and no engineer's account in `.agent/pull-request.md` to check: their absence is not a finding. " +
+  'Read what the change is meant to do from the spec below and from the code itself, and list each requirement you find with an id S1, S2, and so on. ' +
+  "A requirement the branch does not meet still needs a finding that names it; that finding is noted for the pull request's author and blocks nothing.)";
+
 const BUILD_FAILURE_FILE = join('.agent', 'build-failure.log');
 
 /** Where the logs of the red checks are left, for the CI fix session. */
@@ -315,7 +324,10 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     let prepared;
     try {
       // A job keeps the branch it was given; a new one is named by the job and its title.
-      prepared = await deps.worktrees.prepare(job, job.branch ?? branchName(job.name, specOf(job).title));
+      // A pull request taken over is worked on in its own branch, as the code host has it (assumption 123).
+      prepared = job.takenOver
+        ? await deps.worktrees.prepare(job, job.branch!, { existing: true })
+        : await deps.worktrees.prepare(job, job.branch ?? branchName(job.name, specOf(job).title));
     } catch (error) {
       // What the repository says, or lacks, does not change by trying again. A failed fetch may.
       if (error instanceof RepoConfigNotFoundError || error instanceof ConfigError || error instanceof WorktreeError) {
@@ -514,6 +526,8 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     }
     const pullRequest = await pullRequestOf(job);
     const written = pullRequest.written;
+    // A pull request taken over keeps its title and description as its author wrote them (assumption 123).
+    if (job.takenOver) return { skipped: "the pull request was taken over, and its title and description are its author's" };
     // Opened before the runtime kept what it wrote: nothing tells its own text from a person's.
     if (written === null) return { skipped: 'the pull request was opened before the runtime kept what it wrote in it, so its description is left as it is' };
     const ref = { repo: pullRequest.repo, number: pullRequest.number, url: pullRequest.url };
@@ -567,7 +581,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     }
   };
 
-  const push: Handler<'push'> = async (job) => {
+  const push: Handler<'push'> = async (job, spec) => {
     const { path, branch } = worktreeOf(job);
     await refuseProtected(job);
     const pullRequest = await pullRequestOf(job);
@@ -578,6 +592,12 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     }
     const head = (await git(path, ['rev-parse', 'HEAD'])).trim();
     const status = await deps.forge.status({ repo: pullRequest.repo, number: pullRequest.number, url: pullRequest.url });
+    // The whole change of a pull request taken over was reviewed and proved, and nothing was added to
+    // it: the checks have seen this commit already (assumption 123 (i)).
+    if (status.headSha === head && spec.unchanged === 'allowed') {
+      await deps.store.roundPushed(job.id, head);
+      return { unchanged: head };
+    }
     // A fix that changed nothing would leave the pull request as red as it was, and be asked for again.
     if (status.headSha === head) throw new Stuck(`there is nothing to push: ${pullRequest.url} is already at ${head.slice(0, 7)}, so the last session committed nothing`);
 
@@ -1480,7 +1500,8 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const done: Detail = {};
     try {
       const pullRequest = await deps.store.pullRequestOf(job.id);
-      if (job.state === 'Cancelled' && pullRequest?.state === 'open') {
+      // A pull request the job took over is its author's, and stays open (assumption 123 (j)).
+      if (job.state === 'Cancelled' && pullRequest?.state === 'open' && !job.takenOver) {
         Object.assign(done, await closeCancelled(job, pullRequest));
         // Left open, it is tried again at the next start, with the job's folder still in place.
         if ('closeFailed' in done) return done;
@@ -1669,7 +1690,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
 
   /** The open findings that go back to the engineer: those at the teampack's `fix_severity` or more severe. */
   const sentBack = (job: Job, findings: readonly JobFinding[]): JobFinding[] =>
-    findings.filter((finding) => finding.status === 'open' && isFixable(finding, teampackOf(job).fixSeverity));
+    findings.filter((finding) => finding.status === 'open' && !finding.advisory && isFixable(finding, teampackOf(job).fixSeverity));
 
   /**
    * A fix session has ended: read the engineer's answers to the findings it was sent, keep them,
@@ -2185,14 +2206,16 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     // The plan's numbered Requirements, which every reviewer ticks off (decided 2026-11-21). They
     // were checked when the plan was written; a plan that cannot be read now parks the job, and the
     // reviewer never makes up the list in its place.
-    let requirements: PlanRequirement[];
+    // A pull request taken over has no plan: the reviewers read its requirements from the spec, its
+    // description and closed issues, and the code itself (assumption 123 (f)).
+    let requirements: PlanRequirement[] = [];
     try {
-      requirements = readRequirements(path);
+      if (!job.takenOver) requirements = readRequirements(path);
     } catch (error) {
       if (error instanceof RequirementsError) throw new Stuck(`the plan's Requirements, which the review checks, cannot be read: ${error.message}`);
       throw error;
     }
-    const outcome = await runReview({ ...setup, job: job.name, spec: specBody(job), branch, baseBranch: base, changes, earlier, requirements }, signalOf(job));
+    const outcome = await runReview({ ...setup, job: job.name, spec: specBody(job), branch, baseBranch: base, changes, earlier, requirements, ...(job.takenOver ? { noPlan: TAKEN_OVER_NO_PLAN } : {}) }, signalOf(job));
     if (outcome.failure?.unreadable !== undefined) {
       await report(job, { type: 'Fault', reason: `the verdict of ${outcome.failure.roleName} could not be read, twice: ${outcome.failure.unreadable}` });
       return summary(outcome.sessions);
@@ -2206,9 +2229,13 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const said = verdicts.flatMap(([, verdict]) => verdict.earlier);
     const resolved = said.filter((entry) => entry.status === 'resolved').map((entry) => entry.id);
     const stillOpen = said.flatMap((entry) => (entry.status === 'still_open' ? [{ id: entry.id, reply: entry.detail }] : []));
-    const raised = verdicts.flatMap(([role, verdict]) => verdict.findings.map((finding, index) => ({ ...finding, id: findingId(role, round, index + 1), role, round })));
+    // On a pull request taken over, a finding about a requirement it does not meet is noted for its
+    // author and blocks nothing (assumption 123 (g)).
+    const raised = verdicts.flatMap(([role, verdict]) =>
+      verdict.findings.map((finding, index) => ({ ...finding, id: findingId(role, round, index + 1), role, round, advisory: job.takenOver && finding.requirement !== undefined })),
+    );
     const open = [...earlier.filter((finding) => !resolved.includes(finding.id)), ...raised];
-    const fixable = open.filter((finding) => isFixable(finding, teampackOf(job).fixSeverity)).length;
+    const fixable = open.filter((finding) => !finding.advisory && isFixable(finding, teampackOf(job).fixSeverity)).length;
 
     await deps.store.reviewRoundCompleted(job.id, { head, resolved, stillOpen, raised, fixable });
     writeFindingsFiles(path, teampackOf(job).reviewers, await deps.store.findings(job.id));
@@ -2265,7 +2292,8 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
   };
 
   const build: Handler<'build'> = async (job) => {
-    const account = await engineerAccountChecked(job);
+    // A pull request taken over was written by a person, who left no engineer's account (assumption 123).
+    const account = job.takenOver ? { runs: [] } : await engineerAccountChecked(job);
     if ('parked' in account) return account.parked;
     const asked = account.runs.length === 0 ? {} : { account: 'asked again', ...summary(account.runs) };
     const { stack, ctx } = stackContext(job);
@@ -2376,8 +2404,10 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const nothing = (why: string, detail: Detail = {}) => proofSettled(job, { head, result: 'nothing-to-check', tests: [], why }, detail);
     const cannotTell = (why: string, detail: Detail = {}) => proofSettled(job, { head, result: 'cannot-tell', tests: [], why }, detail);
 
+    // A pull request taken over is proven whole once, after its first clean review (assumption 123 (i)).
+    const whole = !job.published || (job.takenOver && job.wholeReviewed && !job.wholeProved);
     let start: string;
-    if (!job.published) {
+    if (whole) {
       start = (await git(path, ['merge-base', baseRef(job), 'HEAD'])).trim();
     } else {
       if (job.provedHead === null) return cannotTell('the pull request was opened before the runtime kept where each pushed round ends, so this round cannot be told from the earlier ones');
@@ -2393,7 +2423,7 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     const changes = parseNameStatus(await git(path, ['diff', '--name-status', '--no-renames', '-z', start, 'HEAD']));
     const { tests, code } = splitChanges(changes, config.testPaths);
     const kept = tests.filter((change) => change.status !== 'D').map((change) => change.path);
-    const round = { start, ...(job.published ? {} : { since: config.baseBranch }) };
+    const round = { start, ...(whole ? { since: config.baseBranch } : {}) };
     if (kept.length === 0) return nothing(`the round changed no test, by the patterns in ${REPO_CONFIG_FILE}'s test_paths`, round);
     if (code.length === 0) return nothing('the round changed only tests, so there is no code to undo', round);
 

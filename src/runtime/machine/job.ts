@@ -36,6 +36,19 @@ export interface JobSnapshot {
    * approved pull request waits until no change request stands instead of merging.
    */
   awaitingReviewers: boolean;
+  /**
+   * Set when the job took over a pull request someone else opened, its auto-merge label added by a
+   * person (DESIGN.md section 15, assumption 123). Fixed when the job is made.
+   */
+  takenOver: boolean;
+  /**
+   * For a job that took over a pull request: set once the review loop first left nothing to fix on
+   * its whole change, so the coverage gate and the proof of the whole change follow (assumption 123
+   * (b), (c), (i)).
+   */
+  wholeReviewed: boolean;
+  /** For a job that took over a pull request: set once the whole change's proof has settled. */
+  wholeProved: boolean;
   /** Why the job is parked or was cancelled. */
   reason: string | null;
 }

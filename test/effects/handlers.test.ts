@@ -2986,6 +2986,223 @@ describe('the cleanup of an ended job', () => {
   });
 });
 
+describe('a pull request taken over', () => {
+  /** The branch a person opened the pull request from, on the code host, and the pull request. */
+  const PR_BRANCH = 'feature/add-the-file';
+  const PR_URL = 'https://github.com/acme/api/pull/7';
+  const TAKEN_SPEC = `---
+title: "Add the feature file"
+repo: acme/api
+flow: brownfield
+auto_merge: true
+approval: not_required
+---
+
+## A pull request a person opened: #7
+
+The change is already on the branch \`${PR_BRANCH}\`. There is no plan.
+`;
+  /** A requirement of the pull request's closed issue that the reviewer says the change does not meet, and its finding. */
+  const UNMET = { id: 'S1', status: 'missing', text: 'Closes #3: the feature file is documented', note: 'No documentation.' };
+  const ABOUT_UNMET = { ...WRONG('High'), title: 'Undocumented', requirement: 'S1' };
+  /**
+   * A verdict for a job with no plan, so with no numbered requirements: every earlier finding is
+   * resolved, and these are new. The scripted verdicts of the other tests tick off requirement 1, which
+   * such a job does not have.
+   */
+  const takenVerdict =
+    (findings: unknown[], requirements: unknown[] = []): Scripted =>
+    (earlier) =>
+      JSON.stringify({ earlier: earlier.map((id) => ({ id, status: 'resolved' })), findings, requirements });
+
+  const poll = () => pollPullRequests({ store: scenario.store, forge, runtimeRoot: root, dryRun: false, pipelineLogins: ['coder-bot', 'reviewer-bot'], logger: silentLogger });
+  const onHostAt = (head: string, status: 'SUCCESS' | 'FAILURE') => {
+    onHost = {
+      state: 'OPEN',
+      headSha: head,
+      labels: ['llm-auto-merge'],
+      checks: [{ name: 'build', status, ...(status === 'FAILURE' ? { link: 'https://github.com/acme/api/actions/runs/55/job/9' } : {}) }],
+      mergeable: 'MERGEABLE',
+      autoMergeEnabled: false,
+    };
+  };
+  const detailOf = async (job: Job, kind: string) => (await executed(job)).find((detail) => detail.kind === kind);
+
+  beforeEach(() => {
+    dryRun = false;
+  });
+
+  /**
+   * A person's pull request from its own branch, which adds the feature file, taken over as the
+   * takeover scan does it: the job made with its pull request on record, and its spec filed.
+   */
+  async function takeOver(): Promise<{ job: Job; base: string; head: string }> {
+    const base = git(remote, 'rev-parse', 'main');
+    git(remote, 'checkout', '--quiet', '-b', PR_BRANCH);
+    commitFiles(remote, 'Add the feature file', 'feature.ts');
+    const head = git(remote, 'rev-parse', 'HEAD');
+    git(remote, 'checkout', '--quiet', 'main');
+    const job = await scenario.store.createTakenOver({
+      repo: 'acme/api',
+      person: 'dana@acme.example',
+      title: 'Add the feature file',
+      labelEvent: 'LE_1',
+      pullRequest: { number: 7, url: PR_URL, baseBranch: 'main', headBranch: PR_BRANCH, headSha: head, requiredChecks: ['build'] },
+    });
+    mkdirSync(join(root, 'jobs', job.name), { recursive: true });
+    writeFileSync(join(root, 'jobs', job.name, 'spec.md'), TAKEN_SPEC);
+    return { job, base, head };
+  }
+
+  it("check out the pull request's own branch as the code host has it, and wait on its checks with no session", async () => {
+    const { job, head } = await takeOver();
+    const ready = await carry(job);
+
+    expect(await scenario.path(job.id)).toEqual(['Received', 'PreparingWorktree', 'AwaitingCi']);
+    expect(ready).toMatchObject({ state: 'AwaitingCi', takenOver: true, published: true, branch: PR_BRANCH, worktreePath: join(root, 'worktrees', job.name) });
+    expect(git(ready.worktreePath!, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(ready.worktreePath!, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(PR_BRANCH);
+    expect(existsSync(join(ready.worktreePath!, 'feature.ts'))).toBe(true);
+    expect(sessions).toEqual([]);
+    expect(pushed).toEqual([]);
+    expect(opened).toEqual([]);
+  });
+
+  it("park the job when the pull request's branch is gone from the code host", async () => {
+    const { job } = await takeOver();
+    git(remote, 'branch', '--quiet', '-D', PR_BRANCH);
+    const parked = await carry(job);
+
+    expect(parked.state).toBe('NeedsHuman');
+    expect(parked.reason).toContain(`acme/api has no branch named ${PR_BRANCH}, the branch of the pull request the job took over`);
+    expect(sessions).toEqual([]);
+  });
+
+  it('review the whole change at green with no plan, prove it whole from the base, and push nothing when nothing was added', async () => {
+    const { job, base, head } = await takeOver();
+    await carry(job);
+    onHostAt(head, 'SUCCESS');
+    verdicts = [takenVerdict([])];
+    await poll();
+    const proved = await carry(job);
+
+    expect(proved).toMatchObject({ state: 'AwaitingCi', wholeReviewed: true, wholeProved: true, provedHead: head });
+    expect((await scenario.path(job.id)).slice(2)).toEqual(['AwaitingCi', 'Approving', 'Reviewing', 'ProvingTests', 'AwaitingCi']);
+    expect(sessions.map(step)).toEqual(['review']);
+    expect(sessions[0]!.prompt).toContain('git diff origin/main...HEAD');
+    // From where the branch left the base, not from the head the pull request had when it was taken.
+    expect(await detailOf(proved, 'prove')).toMatchObject({ result: 'nothing-to-check', start: base, since: 'main' });
+    expect(await detailOf(proved, 'push')).toMatchObject({ unchanged: head });
+    expect(pushed).toEqual([]);
+  });
+
+  it('park a taken-over job as before when a CI fix commits nothing, and ask for no engineer\'s account', async () => {
+    const { job, head } = await takeOver();
+    await carry(job);
+    onHostAt(head, 'FAILURE');
+    writesAccount = false;
+    agent = (request) => (step(request) === 'ci' ? OK : wellBehaved(request));
+    await poll();
+    const parked = await carry(job);
+
+    expect(parked.state).toBe('NeedsHuman');
+    expect(parked.reason).toContain(`there is nothing to push: ${PR_URL} is already at ${head.slice(0, 7)}`);
+    // The build gate passed without asking the session for an account it was never told to leave.
+    expect(sessions.map(step)).toEqual(['ci']);
+    expect(await detailOf(parked, 'build')).toMatchObject({ passed: true });
+    expect(pushed).toEqual([]);
+  });
+
+  it('build and push a CI fix of a taken-over job with no account asked, its proof starting where the pull request was taken', async () => {
+    const { job, head } = await takeOver();
+    await carry(job);
+    onHostAt(head, 'FAILURE');
+    writesAccount = false;
+    await poll();
+    const fixed = await carry(job);
+
+    expect(fixed).toMatchObject({ state: 'AwaitingCi', wholeReviewed: false, wholeProved: false, counters: { ci_fixes: 1 } });
+    expect(sessions.map(step)).toEqual(['ci']);
+    const build = await detailOf(fixed, 'build');
+    expect(build).toMatchObject({ passed: true });
+    expect(build).not.toHaveProperty('account');
+    expect(await detailOf(fixed, 'prove')).toMatchObject({ start: head });
+    expect(await detailOf(fixed, 'prove')).not.toHaveProperty('since');
+    expect(pushed).toEqual([`acme/api ${PR_BRANCH}`]);
+    expect(await detailOf(fixed, 'push')).toMatchObject({ pushed: git(fixed.worktreePath!, 'rev-parse', 'HEAD'), replaced: head });
+  });
+
+  it('note a requirement the pull request does not meet for its author, send it to nobody, and approve with it listed as blocking nothing', async () => {
+    const { job, head } = await takeOver();
+    await carry(job);
+    onHostAt(head, 'SUCCESS');
+    verdicts = [takenVerdict([ABOUT_UNMET], [UNMET])];
+    await poll();
+    const proved = await carry(job);
+
+    expect(proved).toMatchObject({ state: 'AwaitingCi', wholeReviewed: true, wholeProved: true });
+    expect(await scenario.path(job.id)).not.toContain('Fixing');
+    expect(sessions.map(step)).toEqual(['review']);
+    expect(await detailOf(proved, 'review')).toMatchObject({ fixable: 0, plan: [], findings: { reviewer: [{ id: 'reviewer-1-1', requirement: 'S1', advisory: true }] } });
+    expect(await scenario.store.findings(job.id)).toMatchObject([{ id: 'reviewer-1-1', status: 'open', advisory: true, title: 'Undocumented' }]);
+    // Not in the engineer's list of findings to fix.
+    const kept = JSON.parse(readFileSync(join(proved.worktreePath!, '.agent', 'findings', 'reviewer.json'), 'utf8')) as { findings: unknown[] };
+    expect(kept.findings).toEqual([]);
+
+    await poll();
+    const merging = await carry(job);
+    expect(merging.state).toBe('Merging');
+    expect(approved).toHaveLength(1);
+    expect(approved[0]).toContain('Noted for the author, and blocking nothing: requirements the change may not meet:\n\n- **High** `feature.ts:1`: Undocumented (reviewer-1-1)');
+    expect(approved[0]).toContain('The last review left nothing open.');
+  });
+
+  it('send a finding of a taken-over pull request that names no requirement to the engineer, as for any job, and only that one', async () => {
+    const { job, head } = await takeOver();
+    await carry(job);
+    onHostAt(head, 'SUCCESS');
+    verdicts = [takenVerdict([ABOUT_UNMET, WRONG('High')], [UNMET])];
+    let toFix: unknown[] = [];
+    agent = (request) => {
+      // What the engineer is given to fix, as it stands when its session starts.
+      if (step(request) === 'fix') toFix = (JSON.parse(readFileSync(join(request.cwd, '.agent', 'findings', 'reviewer.json'), 'utf8')) as { findings: unknown[] }).findings;
+      return wellBehaved(request);
+    };
+    await poll();
+    const fixed = await carry(job);
+
+    expect((await scenario.path(job.id)).slice(2)).toEqual(['AwaitingCi', 'Approving', 'Reviewing', 'Fixing', 'BuildGate', 'ProvingTests', 'AwaitingCi']);
+    expect(fixed).toMatchObject({ state: 'AwaitingCi', wholeReviewed: false, wholeProved: false });
+    expect(sessions.map(step)).toEqual(['review', 'fix']);
+    expect(await detailOf(fixed, 'review')).toMatchObject({ fixable: 1 });
+    expect(await scenario.store.findings(job.id)).toMatchObject([
+      { id: 'reviewer-1-1', advisory: true },
+      { id: 'reviewer-1-2', advisory: false },
+    ]);
+    // The requirement is the author's: the engineer is asked to answer the other finding only.
+    expect(answerIds(sessions[1]!.prompt)).toEqual(['reviewer-1-2']);
+    expect(toFix).toMatchObject([{ id: 'reviewer-1-2', title: 'Wrong' }]);
+    expect(pushed).toEqual([`acme/api ${PR_BRANCH}`]);
+  });
+
+  it("leave the pull request open, as its author's, when the label is taken off, and clean up the rest", async () => {
+    const { job } = await takeOver();
+    await carry(job);
+    onHost = { state: 'OPEN', headSha: 'abc', labels: [], checks: [], mergeable: 'MERGEABLE', autoMergeEnabled: false };
+    await scenario.store.apply(job.id, { type: 'AutoMergeLabelRemoved' });
+    const cancelled = await carry(job);
+
+    expect(cancelled).toMatchObject({ state: 'Cancelled', reason: 'the auto-merge label was removed from the pull request' });
+    expect(closed).toEqual([]);
+    expect((await scenario.store.pullRequestOf(job.id))!.state).toBe('open');
+    expect(await detailOf(cancelled, 'cleanup-worktree')).toMatchObject({ removedWorktree: true });
+    expect(existsSync(join(root, 'worktrees', job.name))).toBe(false);
+    expect(existsSync(join(root, 'jobs', 'archive', job.name, 'spec.md'))).toBe(true);
+    // The branch is the author's, and kept.
+    expect(git(join(root, 'repos', 'acme', 'api'), 'branch', '--list', '--format=%(refname:short)', PR_BRANCH)).toBe(PR_BRANCH);
+  });
+});
+
 describe('a parked job', () => {
   /** The prompt as the teampack wrote it, without what people wrote since the park put before it. */
   const asWritten = (request: SessionRequest): SessionRequest =>

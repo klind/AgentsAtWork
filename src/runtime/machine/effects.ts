@@ -47,7 +47,9 @@ export type EffectSpec =
   // undone, its changes to tests kept, and the tests it changed must fail.
   | { kind: 'prove' }
   | { kind: 'open-pull-request' }
-  | { kind: 'push' }
+  // `unchanged: 'allowed'` after the whole change of a pull request taken over was proved (assumption
+  // 123 (i)): the review may have left nothing to change, and then there is nothing to push.
+  | { kind: 'push'; unchanged?: 'allowed' }
   // After each push and each review round once the pull request is open: the runtime's part of the
   // description, between its markers, brought up to date, never over a person's edit (decided 2026-11-22).
   | { kind: 'describe-pull-request' }

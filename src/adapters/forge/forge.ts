@@ -91,6 +91,12 @@ export interface ForgeAdapter {
    */
   ci?: CiReads;
 
+  /**
+   * What taking over a pull request someone else opened needs (DESIGN.md section 15, assumption
+   * 123). Optional: a code host without it takes no pull request over.
+   */
+  takeOver?: TakeOverCalls;
+
   // What `doctor` asks (DESIGN.md section 13). All of it reads; none of it changes anything.
 
   /**
@@ -125,6 +131,39 @@ export interface CiReads {
   jobLog(repo: string, jobId: number): Promise<string>;
   /** Whether `commit` is `ancestor` or comes after it. */
   contains(repo: string, ancestor: string, commit: string): Promise<boolean>;
+}
+
+/** The calls the takeover of a labeled pull request makes. All of it reads, but for the labels. */
+export interface TakeOverCalls {
+  /** The repository's open pull requests that carry `label`, oldest first. */
+  labeledPullRequests(repo: string, label: string): Promise<LabeledPullRequest[]>;
+  /**
+   * Who added `label` to the pull request the last time it was added, and the code host's id of
+   * that event. Null when the code host shows no such event.
+   */
+  labelAddedBy(pr: PullRequestRef, label: string): Promise<{ login: string; event: string } | null>;
+  /** The issues the pull request closes when it merges, with their text, as the code host links them. */
+  closingIssues(pr: PullRequestRef): Promise<{ repo: string; number: number; title: string; body: string }[]>;
+  /** Add and take off labels of the pull request. */
+  editLabels(pr: PullRequestRef, add: readonly string[], remove: readonly string[]): Promise<void>;
+  /** Make a label in the repository, or bring its color and description up to date. */
+  createLabel(repo: string, label: { name: string; color: string; description: string }): Promise<void>;
+}
+
+export interface LabeledPullRequest {
+  number: number;
+  url: string;
+  title: string;
+  /** Its description. */
+  body: string;
+  /** The login of whoever opened it. */
+  author: string;
+  headBranch: string;
+  baseBranch: string;
+  headSha: string;
+  /** Whether its branch is in another repository, a fork. */
+  fromFork: boolean;
+  draft: boolean;
 }
 
 export interface CiRunFilter {

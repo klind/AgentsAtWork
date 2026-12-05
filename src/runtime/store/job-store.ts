@@ -69,6 +69,12 @@ export interface Job extends JobSnapshot {
    * (d)). Null while the teampack is a plain folder, and for a job that started while it was one.
    */
   teampackCommit: string | null;
+  /** The number of the pull request the job took over (assumption 123), null for any other job. */
+  takenOverPr: number | null;
+  /** The code host's id of the event that added the label the job was taken over by. */
+  labelEvent: string | null;
+  /** The job's state its taken-over pull request was last told about, null until then. */
+  prSynced: State | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -200,9 +206,40 @@ export interface ReviewRound {
   head: string;
   resolved: string[];
   stillOpen: { id: string; reply: string }[];
-  raised: (Finding & { id: string; role: string; round: number })[];
+  raised: (Finding & { id: string; role: string; round: number; advisory?: boolean })[];
   /** How many open findings go back to the engineer after this round. */
   fixable: number;
+}
+
+/** What a job that takes over a pull request is made with (DESIGN.md section 15, assumption 123). */
+export interface NewTakenOverJob {
+  repo: string;
+  /** The email of the person who added the label, whose agent logins run the job (d). */
+  person: string;
+  /** The pull request's title. */
+  title: string;
+  /** The code host's id of the event that added the label. */
+  labelEvent: string;
+  pullRequest: {
+    number: number;
+    url: string;
+    baseBranch: string;
+    headBranch: string;
+    /** The pull request's head when it was taken over. */
+    headSha: string;
+    /** Pinned now, as at opening (t). */
+    requiredChecks: readonly string[];
+  };
+}
+
+/** A job that has not ended has the pull request already. */
+export class PullRequestTakenError extends Error {
+  constructor(
+    readonly repo: string,
+    readonly number: number,
+  ) {
+    super(`a job that has not ended has ${repo}#${number} already`);
+  }
 }
 
 /** The same spec, to the letter, already has a job that has not ended. */
@@ -438,6 +475,166 @@ export class JobStore {
     await this.db.updateTable('jobs').set({ issue_synced: state }).where('id', '=', jobId).execute();
   }
 
+  /**
+   * Make a job that takes over a pull request someone else opened (DESIGN.md section 15, assumption
+   * 123), with its pull request on record from the start, in one transaction. Refused with
+   * `PullRequestTakenError` when a job that has not ended has the pull request already, as when
+   * another runtime on the same database took it first.
+   */
+  async createTakenOver(input: NewTakenOverJob): Promise<Job> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.insertTakenOver(input);
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+        if (await this.liveJobOfPullRequest(input.repo, input.pullRequest.number)) throw new PullRequestTakenError(input.repo, input.pullRequest.number);
+        if (attempt === 3) throw error;
+      }
+    }
+  }
+
+  private async insertTakenOver(input: NewTakenOverJob): Promise<Job> {
+    const id = this.newId();
+    const at = this.now().toISOString();
+    const name = id.slice(0, JOB_NAME_LENGTH);
+    const pr = input.pullRequest;
+    await this.db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('jobs')
+        .values({
+          id,
+          name,
+          spec_hash: null,
+          repo: input.repo,
+          // A change to existing code, for the teampack's list of flows (assumption 123 (i)).
+          flow: 'brownfield',
+          // The label is on the pull request, so the pipeline owns the merge (assumption 123).
+          auto_merge: 1,
+          // A person on `people` adding the label is the approval (assumption 123 (o)).
+          approval_required: 0,
+          state: 'Received',
+          resume_state: null,
+          state_before_question: null,
+          reason: null,
+          published: 0,
+          coverage_done: 0,
+          ...zeroCounters(),
+          branch: pr.headBranch,
+          worktree_path: null,
+          // The proof of a CI fix before the review covers that fix only: the author's commits up to
+          // here are proved with the whole change after the review (assumption 123 (i)).
+          proved_head: pr.headSha,
+          issue_number: null,
+          issue_synced: null,
+          person: input.person.toLowerCase(),
+          title: input.title,
+          taken_over: 1,
+          taken_over_pr: pr.number,
+          label_event: input.labelEvent,
+          runner_id: this.runnerId,
+          lease_until: this.leaseUntil(),
+          version: 1,
+          created_at: at,
+          updated_at: at,
+          ended_at: null,
+        })
+        .execute();
+      await trx
+        .insertInto('pull_requests')
+        .values({
+          job_id: id,
+          repo: input.repo,
+          number: pr.number,
+          url: pr.url,
+          base_branch: pr.baseBranch,
+          head_branch: pr.headBranch,
+          state: 'open',
+          required_checks: JSON.stringify(pr.requiredChecks),
+          // The description is the author's: the runtime never writes in it (title_written stays null).
+          title_written: null,
+          part_written: null,
+          opened_at: at,
+          updated_at: at,
+        })
+        .execute();
+      await appendLedger(trx, id, at, { kind: 'JobReceived', to: 'Received', detail: { name, takenOver: true, ...input } });
+      await enqueueEffects(trx, id, 1, at, entryEffects('Received'));
+    });
+    return this.get(id);
+  }
+
+  /** The job that has not ended and has this pull request, its own or one it took over, if there is one. */
+  async liveJobOfPullRequest(repo: string, number: number): Promise<Job | null> {
+    const row = await this.db
+      .selectFrom('pull_requests')
+      .innerJoin('jobs', 'jobs.id', 'pull_requests.job_id')
+      .select('jobs.id')
+      .where('pull_requests.repo', '=', repo)
+      .where('pull_requests.number', '=', number)
+      .where('jobs.ended_at', 'is', null)
+      .executeTakeFirst();
+    return row ? this.get(row.id) : null;
+  }
+
+  /** The newest job that took over this pull request, if there is one. */
+  async latestTakeoverOf(repo: string, number: number): Promise<Job | null> {
+    const row = await this.db
+      .selectFrom('jobs')
+      .selectAll()
+      .where('repo', '=', repo)
+      .where('taken_over_pr', '=', number)
+      .orderBy('created_at', 'desc')
+      .executeTakeFirst();
+    return row ? toJob(row) : null;
+  }
+
+  /**
+   * Claim the one answer of this kind to this label event on this pull request (assumption 123 (v)).
+   * True when this call claimed it, and the comment is to be written; false when it was claimed
+   * before, by this runtime or another.
+   */
+  async claimTakeoverAnswer(repo: string, number: number, labelEvent: string, about: string): Promise<boolean> {
+    try {
+      await this.db.insertInto('takeover_answers').values({ repo, pr_number: number, label_event: labelEvent, about, answered_at: this.now().toISOString() }).execute();
+      return true;
+    } catch (error) {
+      if (isUniqueViolation(error)) return false;
+      throw error;
+    }
+  }
+
+  /** Give back a claimed answer whose comment the code host refused, so the next scan writes it. */
+  async releaseTakeoverAnswer(repo: string, number: number, labelEvent: string, about: string): Promise<void> {
+    await this.db
+      .deleteFrom('takeover_answers')
+      .where('repo', '=', repo)
+      .where('pr_number', '=', number)
+      .where('label_event', '=', labelEvent)
+      .where('about', '=', about)
+      .execute();
+  }
+
+  /**
+   * The jobs that took over a pull request that the pull request is still to hear about: every one
+   * that has not ended, and an ended one until its pull request was told how it ended.
+   */
+  async takenOverJobs(): Promise<Job[]> {
+    const rows = await this.db
+      .selectFrom('jobs')
+      .selectAll()
+      .where('taken_over', '=', 1)
+      .where((eb) => eb.or([eb('runner_id', 'is', null), eb('runner_id', '=', this.runnerId)]))
+      .where((eb) => eb.or([eb('ended_at', 'is', null), eb('pr_synced', 'is', null), eb('pr_synced', '!=', eb.ref('state'))]))
+      .orderBy('created_at')
+      .execute();
+    return rows.map(toJob);
+  }
+
+  /** Remember that the job's taken-over pull request was told about `state`. */
+  async prSynced(jobId: string, state: State): Promise<void> {
+    await this.db.updateTable('jobs').set({ pr_synced: state }).where('id', '=', jobId).execute();
+  }
+
   private async insertJob(input: NewJob): Promise<Job> {
     const id = this.newId();
     const at = this.now().toISOString();
@@ -575,6 +772,8 @@ export class JobStore {
         published: next.published ? 1 : 0,
         coverage_done: next.coverageDone ? 1 : 0,
         rebased: next.rebased ? 1 : 0,
+        whole_reviewed: next.wholeReviewed ? 1 : 0,
+        whole_proved: next.wholeProved ? 1 : 0,
         ...next.counters,
         version,
         updated_at: at,
@@ -989,6 +1188,7 @@ export class JobStore {
               answer: null,
               answer_reason: null,
               reply: null,
+              advisory: finding.advisory === true ? 1 : 0,
               raised_at: at,
               updated_at: at,
             })),
@@ -1458,6 +1658,12 @@ function toJob(row: Selectable<JobsTable>): Job {
     resumeState: row.resume_state as State | null,
     stateBeforeQuestion: row.state_before_question as State | null,
     awaitingReviewers: row.awaiting_reviewers === 1,
+    takenOver: row.taken_over === 1,
+    wholeReviewed: row.whole_reviewed === 1,
+    wholeProved: row.whole_proved === 1,
+    takenOverPr: row.taken_over_pr,
+    labelEvent: row.label_event,
+    prSynced: row.pr_synced as State | null,
     reason: row.reason,
   };
 }
@@ -1508,6 +1714,7 @@ function toFinding(row: Selectable<FindingsTable>): JobFinding {
     answerReason: row.answer_reason,
     declines: row.declines,
     reply: row.reply,
+    advisory: row.advisory === 1,
     followUp: toFollowUp(row),
   };
 }

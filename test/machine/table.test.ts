@@ -66,6 +66,9 @@ describe('the transition table', () => {
     for (const state of STATES) {
       for (const [eventType, rules] of Object.entries(TABLE[state])) {
         const last = (rules as Rule[]).at(-1)!;
+        // A removed label cancels a job that took over its pull request (assumption 123 (j)); any
+        // other job hears of the label only in the states that track it.
+        if (eventType === 'AutoMergeLabelRemoved' && rules.length === 1 && last.when?.map((guard) => guard.name).join() === 'took over a pull request') continue;
         if (last.when?.length) expect(guardedOnPurpose, `${state}:${eventType}`).toContain(`${state}:${eventType}`);
       }
     }

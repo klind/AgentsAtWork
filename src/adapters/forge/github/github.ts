@@ -1,7 +1,7 @@
 import type { Executor } from '../../../runtime/executor/executor.js';
 import { GitError, pushHead } from '../../../runtime/git.js';
 import { AccountCalls, passingFailure, rateLimitIn, RETRY_DELAYS_MS, SECONDARY_WAIT_MS, sleep as realSleep, type RateLimitKind } from './calls.js';
-import { ForgeError, RateLimited, type Check, type CiJob, type CiRun, type CiStep, type ForgeAdapter, type MergeMethod, type NewPullRequest, type PullRequestRef, type PullRequestStatus, type Review, type ReviewComment, type Written } from '../forge.js';
+import { ForgeError, RateLimited, type Check, type CiJob, type CiRun, type CiStep, type ForgeAdapter, type LabeledPullRequest, type MergeMethod, type NewPullRequest, type PullRequestRef, type PullRequestStatus, type Review, type ReviewComment, type Written } from '../forge.js';
 
 export interface GitHubOptions {
   executor: Executor;
@@ -24,6 +24,9 @@ export interface GitHubOptions {
 }
 
 const GH_TIMEOUT_MS = 5 * 60_000;
+
+/** More open labeled pull requests in one repository than this are not expected. */
+const PR_LIST_LIMIT = 1000;
 
 /** How `gh api` words an address that does not exist. */
 const NOT_FOUND = 'HTTP 404';
@@ -353,6 +356,77 @@ export function githubForge(options: GitHubOptions): ForgeAdapter {
         const root = parse(await gh(['api', `repos/${repo}/compare/${ancestor}...${commit}`]));
         const status = isObject(root) ? text(root.status) : undefined;
         return status === 'identical' || status === 'ahead';
+      },
+    },
+
+    takeOver: {
+      async labeledPullRequests(repo, label) {
+        const fields = 'number,url,title,body,author,headRefName,baseRefName,headRefOid,isCrossRepository,isDraft';
+        const output = await gh(['pr', 'list', '--repo', repo, '--label', label, '--state', 'open', '--limit', String(PR_LIST_LIMIT), '--json', fields]);
+        return array(parse(output))
+          .flatMap((entry): LabeledPullRequest[] => {
+            if (!isObject(entry) || typeof entry.number !== 'number' || typeof entry.url !== 'string') return [];
+            return [
+              {
+                number: entry.number,
+                url: entry.url,
+                title: text(entry.title) ?? '',
+                body: text(entry.body) ?? '',
+                author: isObject(entry.author) ? (text(entry.author.login) ?? '') : '',
+                headBranch: text(entry.headRefName) ?? '',
+                baseBranch: text(entry.baseRefName) ?? '',
+                headSha: text(entry.headRefOid) ?? '',
+                fromFork: entry.isCrossRepository === true,
+                draft: entry.isDraft === true,
+              },
+            ];
+          })
+          .sort((a, b) => a.number - b.number);
+      },
+
+      async labelAddedBy(pr, label) {
+        // The issue events of a pull request, oldest first: the last time the label was added counts.
+        const wanted = label.toLowerCase();
+        const added = (await pages(`repos/${pr.repo}/issues/${pr.number}/events?per_page=100`)).filter(
+          (entry) => isObject(entry) && entry.event === 'labeled' && isObject(entry.label) && text(entry.label.name)?.toLowerCase() === wanted,
+        );
+        const last = added.at(-1);
+        if (!isObject(last) || (typeof last.id !== 'number' && typeof last.id !== 'string')) return null;
+        const login = isObject(last.actor) ? text(last.actor.login) : undefined;
+        if (login === undefined || login === '') return null;
+        return { login, event: String(last.id) };
+      },
+
+      async closingIssues(pr) {
+        const view = parse(await gh(['pr', 'view', String(pr.number), '--repo', pr.repo, '--json', 'closingIssuesReferences']));
+        const linked = array(isObject(view) ? view.closingIssuesReferences : undefined).flatMap((entry) => {
+          const at = isObject(entry) ? /github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/.exec(text(entry.url) ?? '') : null;
+          return at === null ? [] : [{ repo: at[1]!, number: Number(at[2]) }];
+        });
+        const issues: { repo: string; number: number; title: string; body: string }[] = [];
+        for (const issue of linked) {
+          const root = parse(await gh(['api', `repos/${issue.repo}/issues/${issue.number}`]));
+          if (!isObject(root)) continue;
+          issues.push({ ...issue, title: text(root.title) ?? '', body: text(root.body) ?? '' });
+        }
+        return issues;
+      },
+
+      async editLabels(pr, add, remove) {
+        // The REST calls, not `gh pr edit`, which needs the read:org scope.
+        if (add.length > 0) await gh(['api', `repos/${pr.repo}/issues/${pr.number}/labels`, '--method', 'POST', '--input', '-'], JSON.stringify({ labels: add }));
+        for (const label of remove) {
+          try {
+            await gh(['api', `repos/${pr.repo}/issues/${pr.number}/labels/${encodeURIComponent(label)}`, '--method', 'DELETE']);
+          } catch (error) {
+            // Taken off already, by a person or an earlier try.
+            if (!(error instanceof ForgeError && error.message.includes(NOT_FOUND))) throw error;
+          }
+        }
+      },
+
+      async createLabel(repo, label) {
+        await gh(['label', 'create', label.name, '--repo', repo, '--color', label.color, '--description', label.description, '--force']);
       },
     },
 

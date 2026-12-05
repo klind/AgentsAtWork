@@ -44,6 +44,18 @@ export interface JobsTable extends Counters {
   title: string | null;
   /** The teampack commit the job runs under, kept to its end. Null while the teampack is a plain folder. */
   teampack_commit: string | null;
+  /** 1 for a job that took over a pull request someone else opened (assumption 123). */
+  taken_over: Generated<number>;
+  /** The number of the pull request a job took over, in the job's repository; unique among jobs that have not ended. */
+  taken_over_pr: number | null;
+  /** The code host's id of the event that added the label the job was taken over by. */
+  label_event: string | null;
+  /** 1 once a taken-over pull request's whole change was reviewed with nothing left to fix. */
+  whole_reviewed: Generated<number>;
+  /** 1 once a taken-over pull request's whole change was proved. */
+  whole_proved: Generated<number>;
+  /** The job's state its taken-over pull request was last told about. Null until the first look. */
+  pr_synced: string | null;
   runner_id: string | null;
   lease_until: string | null;
   /** Optimistic concurrency: every transition bumps it and checks the value it read. */
@@ -163,6 +175,11 @@ export interface FindingsTable {
   declines: Generated<number>;
   /** What the reviewer said the last time it kept the finding open after the engineer's answer. */
   reply: string | null;
+  /**
+   * 1 for a requirement of a taken-over pull request's description or closed issue that it does not
+   * meet (assumption 123 (g)): noted on the pull request, never sent to the engineer, never blocking.
+   */
+  advisory: Generated<number>;
   raised_at: string;
   updated_at: string;
   /**
@@ -200,6 +217,21 @@ export interface RefusedIssuesTable {
   repo: string;
   issue_number: number;
   refused_at: string;
+}
+
+/**
+ * What the runtime said on a labeled pull request it did not take over (assumption 123 (v)): one
+ * row per pull request, label event, and kind of answer, written before the comment, so it is said
+ * once, by one runtime.
+ */
+export interface TakeoverAnswersTable {
+  seq: Generated<number>;
+  repo: string;
+  pr_number: number;
+  label_event: string;
+  /** `fork`, `person`, `logins`, `protected`, `draft`, or `base`. */
+  about: string;
+  answered_at: string;
 }
 
 /**
@@ -375,6 +407,7 @@ export interface Database {
   red_bases: RedBasesTable;
   filed_issues: FiledIssuesTable;
   refused_issues: RefusedIssuesTable;
+  takeover_answers: TakeoverAnswersTable;
   findings: FindingsTable;
   pull_requests: PullRequestsTable;
   jobs: JobsTable;

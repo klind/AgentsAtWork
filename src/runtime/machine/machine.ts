@@ -71,6 +71,8 @@ export function transition(job: JobSnapshot, event: JobEvent, policy: Policy): T
   if (rule.autoMerge !== undefined) next.autoMerge = rule.autoMerge;
   if (rule.approvalRequired) next.approvalRequired = rule.approvalRequired(ctx);
   if (rule.awaitingReviewers !== undefined) next.awaitingReviewers = rule.awaitingReviewers;
+  if (rule.wholeReviewed) next.wholeReviewed = true;
+  if (rule.wholeProved) next.wholeProved = true;
 
   // Remember where a question interrupted the job, for exactly as long as it is being answered.
   if (to === 'AnsweringQuestion' && from !== 'AnsweringQuestion') next.stateBeforeQuestion = from;

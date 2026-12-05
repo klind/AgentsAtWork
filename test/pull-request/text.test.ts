@@ -33,6 +33,7 @@ const finding = (id: string, severity: JobFinding['severity'], title: string, ch
   answerReason: null,
   declines: 0,
   reply: null,
+  advisory: false,
   followUp: null,
   ...changes,
 });

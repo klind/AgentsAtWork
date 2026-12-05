@@ -283,8 +283,11 @@ function reviewLines(rounds: number, reviewers: readonly string[], findings: rea
     const fixed = resolved.filter((finding) => finding.answer === 'fixed');
     const declined = resolved.filter((finding) => finding.answer === 'declined');
     const gone = resolved.filter((finding) => finding.answer === null);
-    const open = findings.filter((finding) => finding.status === 'open');
+    const open = findings.filter((finding) => finding.status === 'open' && !finding.advisory);
+    // On a pull request taken over: a requirement the change may not meet, noted for its author (assumption 123 (g)).
+    const advisory = findings.filter((finding) => finding.status === 'open' && finding.advisory);
 
+    if (advisory.length > 0) lines.push('Noted for the author, and blocking nothing: requirements the change may not meet:', '', ...advisory.map(bullet), '');
     if (fixed.length > 0) lines.push('Sent back to the engineer and fixed before the last review:', '', ...fixed.map(bullet), '');
     if (declined.length > 0) {
       lines.push('Declined by the engineer, for a reason the reviewer accepted:', '', ...declined.map((finding) => `${bullet(finding)}. The engineer: ${finding.answerReason}`), '');

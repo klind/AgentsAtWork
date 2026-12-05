@@ -18,6 +18,9 @@ export function newJob(overrides: Partial<JobSnapshot> = {}): JobSnapshot {
     resumeState: null,
     stateBeforeQuestion: null,
     awaitingReviewers: false,
+    takenOver: false,
+    wholeReviewed: false,
+    wholeProved: false,
     reason: null,
     ...overrides,
   };

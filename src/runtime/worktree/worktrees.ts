@@ -62,7 +62,7 @@ export class Worktrees {
    * worktree on its own branch off the base branch. Safe to run again: a worktree the job already
    * has is kept as it is, with whatever work is in it.
    */
-  async prepare(job: { name: string; repo: string }, branch: string): Promise<PreparedWorktree> {
+  async prepare(job: { name: string; repo: string }, branch: string, options: { existing?: boolean } = {}): Promise<PreparedWorktree> {
     const clone = this.clonePath(job.repo);
     const path = join(this.options.runtimeRoot, 'worktrees', job.name);
     const url = this.options.remoteUrl(job.repo);
@@ -92,8 +92,19 @@ export class Worktrees {
           throw new WorktreeError(`${path} exists and is on ${current}, not on the job's branch ${branch}. Remove the folder, then resume the job.`);
         }
       } else if (await refExists(clone, `refs/heads/${branch}`)) {
+        // A pull request taken over again after a cancel finds the earlier job's branch left in the
+        // clone: when the code host's branch has moved on from it, the branch is brought up to that.
+        const remote = `refs/remotes/origin/${branch}`;
+        if (options.existing && (await refExists(clone, remote)) && (await isAncestor(clone, `refs/heads/${branch}`, remote))) {
+          await git(clone, ['branch', '--quiet', '--force', branch, remote]);
+        }
         // The folder is gone and the branch is not: the job's commits are kept.
         await git(clone, ['worktree', 'add', '--quiet', path, branch]);
+      } else if (options.existing) {
+        // A pull request taken over (assumption 123): the job works on the branch as the code host has it.
+        const remote = `refs/remotes/origin/${branch}`;
+        if (!(await refExists(clone, remote))) throw new WorktreeError(`${job.repo} has no branch named ${branch}, the branch of the pull request the job took over`);
+        await git(clone, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, path, remote]);
       } else {
         await git(clone, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, path, base]);
       }
@@ -132,6 +143,26 @@ export class Worktrees {
       }
       mkdirSync(join(path, '.agent'), { recursive: true });
       return repoConfig.baseBranch;
+    });
+  }
+
+  /**
+   * The repository's `.agentsatwork.yml` as its default branch has it now, read from the runtime's
+   * clone after a fetch, as worktree preparation reads it: the one place it is read before a job
+   * exists, by the scan for labeled pull requests (assumption 123 (p)).
+   */
+  async repoConfig(repo: string): Promise<RepoConfig> {
+    const clone = this.clonePath(repo);
+    const url = this.options.remoteUrl(repo);
+    return this.locked(clone, async () => {
+      if (!existsSync(clone)) {
+        mkdirSync(clone, { recursive: true });
+        await git(clone, ['init', '--bare', '--quiet']);
+        writeFileSync(join(clone, 'info', 'exclude'), '.agent/\n');
+      }
+      await git(clone, ['fetch', '--prune', '--quiet', url, '+refs/heads/*:refs/remotes/origin/*'], url);
+      const defaultBranch = await remoteDefaultBranch(clone, url, repo);
+      return (await readRepoConfig(clone, repo, defaultBranch)).repoConfig;
     });
   }
 
@@ -202,6 +233,16 @@ export class Worktrees {
 async function refExists(clone: string, ref: string): Promise<boolean> {
   try {
     await git(clone, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    return true;
+  } catch (error) {
+    if (error instanceof GitError) return false;
+    throw error;
+  }
+}
+
+async function isAncestor(clone: string, ancestor: string, commit: string): Promise<boolean> {
+  try {
+    await git(clone, ['merge-base', '--is-ancestor', ancestor, commit]);
     return true;
   } catch (error) {
     if (error instanceof GitError) return false;

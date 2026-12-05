@@ -537,3 +537,60 @@ describe('pushing a branch', () => {
     expect(run(remote, 'rev-parse', 'refs/heads/agentsatwork/S-1')).toBe(person);
   });
 });
+
+describe('the calls that take over a labeled pull request', () => {
+  const ref = { repo: 'acme/api', number: 7, url: 'https://github.com/acme/api/pull/7' };
+
+  it('lists the open pull requests with the label, oldest first, with their branches and whether each is a fork or a draft', async () => {
+    const listed = [
+      { number: 9, url: 'u9', title: 'B', body: '', author: { login: 'dana' }, headRefName: 'b', baseRefName: 'main', headRefOid: 'f'.repeat(40), isCrossRepository: true, isDraft: false },
+      { number: 7, url: 'u7', title: 'A', body: 'why', author: { login: 'kp' }, headRefName: 'a', baseRefName: 'main', headRefOid: 'e'.repeat(40), isCrossRepository: false, isDraft: true },
+    ];
+    const { executor, calls } = scripted({ stdout: JSON.stringify(listed) });
+    const found = await forge(executor).takeOver!.labeledPullRequests('acme/api', 'llm-auto-merge');
+    expect(argv(calls[0]!)).toEqual([
+      'gh', 'pr', 'list', '--repo', 'acme/api', '--label', 'llm-auto-merge', '--state', 'open', '--limit', '1000',
+      '--json', 'number,url,title,body,author,headRefName,baseRefName,headRefOid,isCrossRepository,isDraft',
+    ]);
+    expect(found).toEqual([
+      { number: 7, url: 'u7', title: 'A', body: 'why', author: 'kp', headBranch: 'a', baseBranch: 'main', headSha: 'e'.repeat(40), fromFork: false, draft: true },
+      { number: 9, url: 'u9', title: 'B', body: '', author: 'dana', headBranch: 'b', baseBranch: 'main', headSha: 'f'.repeat(40), fromFork: true, draft: false },
+    ]);
+  });
+
+  it('names who added the label the last time, and that event, in any case of its name', async () => {
+    const events = [
+      [
+        { id: 1, event: 'labeled', label: { name: 'llm-auto-merge' }, actor: { login: 'dana' } },
+        { id: 2, event: 'unlabeled', label: { name: 'llm-auto-merge' }, actor: { login: 'dana' } },
+        { id: 3, event: 'labeled', label: { name: 'bug' }, actor: { login: 'sam' } },
+      ],
+      [{ id: 4, event: 'labeled', label: { name: 'LLM-Auto-Merge' }, actor: { login: 'kp' } }],
+    ];
+    const { executor, calls } = scripted({ stdout: JSON.stringify(events) }, { stdout: '[[]]' });
+    expect(await forge(executor).takeOver!.labelAddedBy(ref, 'llm-auto-merge')).toEqual({ login: 'kp', event: '4' });
+    expect(argv(calls[0]!)).toEqual(['gh', 'api', 'repos/acme/api/issues/7/events?per_page=100', '--paginate', '--slurp']);
+    expect(await forge(executor).takeOver!.labelAddedBy(ref, 'llm-auto-merge')).toBeNull();
+  });
+
+  it('reads the issues the pull request closes, each with its text', async () => {
+    const { executor } = scripted(
+      { stdout: JSON.stringify({ closingIssuesReferences: [{ url: 'https://github.com/acme/api/issues/3' }, { url: 'https://github.com/acme/web/issues/5' }] }) },
+      { stdout: JSON.stringify({ title: 'Health', body: 'Needed.' }) },
+      { stdout: JSON.stringify({ title: 'Web', body: null }) },
+    );
+    expect(await forge(executor).takeOver!.closingIssues(ref)).toEqual([
+      { repo: 'acme/api', number: 3, title: 'Health', body: 'Needed.' },
+      { repo: 'acme/web', number: 5, title: 'Web', body: '' },
+    ]);
+  });
+
+  it('adds labels in one call and takes each off in its own, a label gone already being fine', async () => {
+    const { executor, calls } = scripted({}, { exitCode: 1, stderr: 'gh: Not Found (HTTP 404)' }, {});
+    await forge(executor).takeOver!.editLabels(ref, ['agentsatwork: in review'], ['agentsatwork: implementing', 'agentsatwork: merging']);
+    expect(argv(calls[0]!)).toEqual(['gh', 'api', 'repos/acme/api/issues/7/labels', '--method', 'POST', '--input', '-']);
+    expect(calls[0]!.stdin).toBe('{"labels":["agentsatwork: in review"]}');
+    expect(argv(calls[1]!)).toEqual(['gh', 'api', 'repos/acme/api/issues/7/labels/agentsatwork%3A%20implementing', '--method', 'DELETE']);
+    expect(calls).toHaveLength(3);
+  });
+});

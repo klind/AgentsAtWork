@@ -499,6 +499,37 @@ const migrations = (dialect: Dialect): Record<string, Migration> => ({
       await db.schema.createIndex('spec_review_runs_review').on('spec_review_runs').columns(['review_id', 'seq']).execute();
     },
   },
+  '0028_taken_over': {
+    async up(db) {
+      // Taking over a pull request someone else opened (DESIGN.md section 15, assumption 123).
+      await db.schema.alterTable('jobs').addColumn('taken_over', 'integer', (c) => c.notNull().defaultTo(0)).execute();
+      await db.schema.alterTable('jobs').addColumn('taken_over_pr', 'integer').execute();
+      await db.schema.alterTable('jobs').addColumn('label_event', 'text').execute();
+      await db.schema.alterTable('jobs').addColumn('whole_reviewed', 'integer', (c) => c.notNull().defaultTo(0)).execute();
+      await db.schema.alterTable('jobs').addColumn('whole_proved', 'integer', (c) => c.notNull().defaultTo(0)).execute();
+      await db.schema.alterTable('jobs').addColumn('pr_synced', 'text').execute();
+      // One job that has not ended per pull request taken over (r): two runtimes on one database
+      // cannot both take the same one.
+      await db.schema
+        .createIndex('jobs_live_taken_over_pr')
+        .unique()
+        .on('jobs')
+        .columns(['repo', 'taken_over_pr'])
+        .where(sql.ref('ended_at'), 'is', null)
+        .execute();
+      await db.schema.alterTable('findings').addColumn('advisory', 'integer', (c) => c.notNull().defaultTo(0)).execute();
+      await db.schema
+        .createTable('takeover_answers')
+        .addColumn('seq', SEQUENCE[dialect].type, SEQUENCE[dialect].key)
+        .addColumn('repo', 'text', (c) => c.notNull())
+        .addColumn('pr_number', 'integer', (c) => c.notNull())
+        .addColumn('label_event', 'text', (c) => c.notNull())
+        .addColumn('about', 'text', (c) => c.notNull())
+        .addColumn('answered_at', 'text', (c) => c.notNull())
+        .execute();
+      await db.schema.createIndex('takeover_answers_once').unique().on('takeover_answers').columns(['repo', 'pr_number', 'label_event', 'about']).execute();
+    },
+  },
 });
 
 export const migrationProvider = (dialect: Dialect): MigrationProvider => ({

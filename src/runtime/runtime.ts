@@ -23,6 +23,7 @@ import { hostExecutor } from './executor/host.js';
 import { Worktrees } from './worktree/worktrees.js';
 import { listedEnvironment, sessionEnvironment } from './executor/listed-env.js';
 import { scanIssues, syncIssues } from './intake/issues.js';
+import { scanTakeovers, syncTakenOver } from './intake/takeover.js';
 import type { TrackerAdapter } from '../adapters/tracker/tracker.js';
 import { githubTracker } from '../adapters/tracker/github/github.js';
 import { stdoutLogger, type Logger } from './log.js';
@@ -381,7 +382,8 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
     const left =
       existsSync(join(config.runtimeRoot, 'jobs', job.name)) ||
       existsSync(join(config.runtimeRoot, 'worktrees', job.name)) ||
-      (job.state === 'Cancelled' && (await store.pullRequestOf(job.id))?.state === 'open');
+      // A pull request a job took over is never closed by its cleanup (assumption 123 (j)).
+      (job.state === 'Cancelled' && !job.takenOver && (await store.pullRequestOf(job.id))?.state === 'open');
     if (left && (await store.queueCleanup(job.id))) unclean.push(job.name);
   }
   if (unclean.length > 0) logger.info('ended jobs are cleaned up again', { jobs: unclean });
@@ -395,6 +397,7 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
   const issuePollMs = options.issuePollMs ?? ISSUE_POLL_MS;
   let nextPoll = 0;
   let nextIssuePoll = 0;
+  let nextTakeoverScan = 0;
   let nextCount = Date.now() + COUNT_MS;
   let nextCleanUp = 0;
   const limitLogged = new Map<string, string | null>();
@@ -515,11 +518,37 @@ export async function startRuntime(config: Config, options: RuntimeOptions = {})
           await syncIssues(deps, { checkClosed: full });
         });
       }
+      // Pull requests someone else opened and gave the auto-merge label become jobs (assumption 123),
+      // read as often as the issues, and each hears what its job is doing.
+      if (forge?.takeOver && worktrees && !coderWaits) {
+        const takeOver = forge.takeOver;
+        const deps = {
+          runtimeRoot: config.runtimeRoot,
+          repos: config.repos,
+          store,
+          forge,
+          takeOver,
+          repoConfig: (repo: string) => worktrees.repoConfig(repo),
+          pipelineLogins,
+          people: { list: config.people, dir: config.peopleDir, harnesses: toolsUsed },
+          dryRun: config.dryRun,
+          logger,
+          dashboardUrl,
+        };
+        const full = Date.now() >= nextTakeoverScan;
+        await asSource('takeover', async () => {
+          if (full) {
+            nextTakeoverScan = Date.now() + issuePollMs;
+            await scanTakeovers(deps);
+          }
+          await syncTakenOver(deps);
+        });
+      }
       // The open pull requests are looked at every so often, not on every pass: each look is a call
       // to the code host. Looking only reads, so it happens in dry run too.
       if (forge && !coderWaits && Date.now() >= nextPoll) {
         nextPoll = Date.now() + pollMs;
-        await asSource('poller', () => pollPullRequests({ store, forge, runtimeRoot: config.runtimeRoot, dryRun: config.dryRun, pipelineLogins, logger }));
+        await asSource('poller', () => pollPullRequests({ store, forge, runtimeRoot: config.runtimeRoot, dryRun: config.dryRun, pipelineLogins, logger, ...(abort ? { abort } : {}) }));
       }
     } catch (error) {
       // The round stopped at the rate limit; the account now waits it out, and the log says so next pass.

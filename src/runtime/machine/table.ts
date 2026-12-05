@@ -47,6 +47,10 @@ export interface Rule<E extends JobEvent = JobEvent> {
   autoMerge?: boolean;
   /** Whether a green pull request waits for the people who requested changes. Omitted means unchanged. */
   awaitingReviewers?: boolean;
+  /** For a job that took over a pull request: its whole change has now been reviewed with nothing left to fix. */
+  wholeReviewed?: true;
+  /** For a job that took over a pull request: the proof of its whole change has now settled. */
+  wholeProved?: true;
   /** Whether the job is attended from now on. Omitted means unchanged. */
   approvalRequired?: (ctx: Ctx<E>) => boolean;
   /** Recorded on the job row when the target is `NeedsHuman`, `Cancelled`, or `WaitingOnBase`. */
@@ -95,6 +99,21 @@ const autoMerge: Guard = { name: 'auto merge', test: ({ job }) => job.autoMerge 
 const awaitingReviewers: Guard = { name: 'awaiting reviewers', test: ({ job }) => job.awaitingReviewers };
 
 const rebased: Guard = { name: 'rebased before the first push', test: ({ job }) => job.rebased };
+
+const takenOver: Guard = { name: 'took over a pull request', test: ({ job }) => job.takenOver };
+
+/** A job that took over a pull request, whose whole change no review round has yet left with nothing to fix. */
+const wholeUnreviewed: Guard = { name: 'whole change not yet reviewed', test: ({ job }) => job.takenOver && !job.wholeReviewed };
+
+/** A job that took over a pull request, reviewed as a whole, whose whole change is now being proved. */
+const wholeUnproved: Guard = { name: 'whole change not yet proved', test: ({ job }) => job.takenOver && job.wholeReviewed && !job.wholeProved };
+
+/**
+ * On a pull request the job took over, the label is the only reason the pipeline is there, so
+ * removing it cancels the job (assumption 123 (j)), in whatever state the job is. Its pull request
+ * is left open: it is the author's.
+ */
+const labelRemovedCancels: Rule = { when: [takenOver], to: 'Cancelled', reason: () => 'the auto-merge label was removed from the pull request' };
 
 // Rule builders
 
@@ -199,7 +218,7 @@ function labelTracking(state: State): RuleMap {
   const when = state === 'BuildGate' || state === 'ProvingTests' || state === 'NeedsHuman' ? { when: [published] } : {};
   return {
     AutoMergeLabelAdded: [{ ...when, to: state, autoMerge: true, effects: () => [] }],
-    AutoMergeLabelRemoved: [{ ...when, to: state, autoMerge: false, effects: () => [] }],
+    AutoMergeLabelRemoved: [labelRemovedCancels, { ...when, to: state, autoMerge: false, effects: () => [] }],
   };
 }
 
@@ -222,6 +241,9 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
     // The job is attended when the spec or the repository says so (decided 2026-10-03). Neither
     // overrides the other: the spec's word is on the row since intake, the repository's arrives here.
     WorktreeReady: [
+      // A pull request taken over is open already: the job waits on its checks first, and reviews
+      // the whole change at green (assumption 123 (c)). Neither `approval: required` applies (o).
+      { when: [takenOver], to: 'AwaitingCi', published: true },
       { when: [greenfield], to: 'Generating', approvalRequired: specOrRepoAsks },
       { to: 'Implementing', approvalRequired: specOrRepoAsks },
     ],
@@ -267,6 +289,10 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
       // Once the pull request is open, each round is told in its description (decided 2026-11-22).
       ...capped<EventOf<'ReviewRoundCompleted'>>('review_rounds', { when: [published, hasFixableFindings], to: 'Fixing', effects: () => [DESCRIBE, ...entryEffects('Fixing')] }),
       ...capped<EventOf<'ReviewRoundCompleted'>>('review_rounds', { when: [hasFixableFindings], to: 'Fixing' }),
+      // A pull request taken over, its whole change reviewed with nothing left to fix: the coverage
+      // gate and the proof of the whole change follow, as for the pipeline's own work (assumption 123 (i)).
+      { when: [published, wholeUnreviewed, coverageDue], to: 'CoverageGate', wholeReviewed: true },
+      { when: [published, wholeUnreviewed], to: 'ProvingTests', wholeReviewed: true },
       // A round on the commits made after the pull request opened: nothing to fix, so on to approval.
       { when: [published], to: 'Approving', effects: () => [DESCRIBE, ...entryEffects('Approving')] },
       { when: [coverageDue], to: 'CoverageGate' },
@@ -295,7 +321,13 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
   // Just before each push, the round's tests must fail with its code undone (decided 2026-11-23).
   ProvingTests: {
     // Proven, or the check cannot tell, or there is nothing to check: none of these blocks.
-    ProofSettled: [{ when: [published], to: 'AwaitingCi', effects: () => [{ kind: 'push' }, DESCRIBE] }, ...afterProof<EventOf<'ProofSettled'>>()],
+    ProofSettled: [
+      // The whole change of a pull request taken over is proved: pushed when anything was added to
+      // it since the review, and back to its checks, then approval (assumption 123 (i)).
+      { when: [wholeUnproved], to: 'AwaitingCi', wholeProved: true, effects: () => [{ kind: 'push', unchanged: 'allowed' }] },
+      { when: [published], to: 'AwaitingCi', effects: () => [{ kind: 'push' }, DESCRIBE] },
+      ...afterProof<EventOf<'ProofSettled'>>(),
+    ],
     // The tests pass with the change undone: back to the engineer, and the job parks once the
     // sessions run out, unlike the coverage gate, which carries on.
     NotProven: capped('proof_fixes', { to: 'ProvingTests', effects: () => [session('fix_proof')] }),
@@ -365,11 +397,11 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
     MergePreconditionsMet: [{ to: 'Merging' }],
     HumanMergeRequired: [{ to: 'HumanDriven' }],
     // Removing the label is the veto, and it gives the merge back to a human.
-    AutoMergeLabelRemoved: [{ to: 'HumanDriven', autoMerge: false }],
+    AutoMergeLabelRemoved: [labelRemovedCancels, { to: 'HumanDriven', autoMerge: false }],
   },
   Merging: {
     ...livePullRequest('Merging'),
-    AutoMergeLabelRemoved: [{ to: 'HumanDriven', autoMerge: false }],
+    AutoMergeLabelRemoved: [labelRemovedCancels, { to: 'HumanDriven', autoMerge: false }],
     // Often thrown out with another pull request of the same queue batch: handed over again
     // (decided 2026-11-01). A red check comes as `ChecksFailed` instead.
     MergeEvicted: capped('merge_queue_evictions', { to: 'ReadyToMerge' }),
@@ -408,6 +440,7 @@ function shared(state: State): RuleMap {
   if (TERMINAL_STATES.has(state)) return {};
   const rules: RuleMap = {
     CancelRequested: [{ to: 'Cancelled', reason: ({ event }) => `cancelled by ${event.by}` }],
+    AutoMergeLabelRemoved: [labelRemovedCancels],
   };
   if (state !== 'NeedsHuman') {
     rules.Fault = [{ to: 'NeedsHuman', reason: ({ event }) => event.reason }];

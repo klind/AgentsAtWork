@@ -210,9 +210,10 @@ describe('the agentsatwork command', () => {
     stop.abort();
     expect(await exit).toBe(0);
 
-    // The issues are read from the start, and the stand-in token cannot read them; that is logged and changes nothing.
+    // The issues and the labeled pull requests are read from the start, and the stand-in token cannot
+    // read them; that is logged and changes nothing.
     // The first daily look at the logins finds Dana's missing, with no session run.
-    const quiet = new Set(['issues could not be read', 'agent logins checked']);
+    const quiet = new Set(['issues could not be read', 'labeled pull requests could not be read', 'agent logins checked']);
     expect(logged.map((entry) => entry.message).filter((message) => !quiet.has(message))).toEqual(['runtime started', 'runtime stopping']);
     expect(logged.find((entry) => entry.message === 'agent logins checked')?.fields).toMatchObject({ people: 1, works: 0, problems: [expect.stringContaining('dana@acme.example: no claude-code login in')] });
     expect(logged.find((entry) => entry.message === 'runtime started')!.fields).toMatchObject({

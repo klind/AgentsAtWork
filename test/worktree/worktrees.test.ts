@@ -106,6 +106,25 @@ describe('preparing a worktree', () => {
     expect(existsSync(join(again.path, 'feature.ts'))).toBe(true);
   });
 
+  it("works on a pull request's own branch for a job that took it over, brought up to the code host's after a cancel", async () => {
+    git(remote, 'checkout', '--quiet', '-b', 'dana/health', 'develop');
+    commit(remote, 'health.ts', 'export const ok = true;\n');
+    git(remote, 'checkout', '--quiet', 'main');
+
+    const taken = await worktrees.prepare({ name: 'S-3', repo: 'acme/api' }, 'dana/health', { existing: true });
+    expect(git(taken.path, 'rev-parse', 'HEAD')).toBe(git(remote, 'rev-parse', 'dana/health'));
+    await worktrees.remove({ name: 'S-3', repo: 'acme/api', branch: 'dana/health' }, { deleteBranch: false });
+
+    // The person pushed more; a new job on the same pull request starts from that.
+    git(remote, 'checkout', '--quiet', 'dana/health');
+    commit(remote, 'more.ts', 'export {};\n');
+    git(remote, 'checkout', '--quiet', 'main');
+    const again = await worktrees.prepare({ name: 'S-4', repo: 'acme/api' }, 'dana/health', { existing: true });
+    expect(git(again.path, 'rev-parse', 'HEAD')).toBe(git(remote, 'rev-parse', 'dana/health'));
+
+    await expect(worktrees.prepare({ name: 'S-5', repo: 'acme/api' }, 'gone/branch', { existing: true })).rejects.toThrow('has no branch named gone/branch');
+  });
+
   it('fetches again for the next job, so it starts from the newest base', async () => {
     await prepare(JOB);
     git(remote, 'checkout', '--quiet', 'develop');

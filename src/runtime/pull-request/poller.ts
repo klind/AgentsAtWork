@@ -19,6 +19,11 @@ export interface PollerDeps {
   /** The coder's and the reviewer's accounts, from the runtime config, whose reviews are not a person's. */
   pipelineLogins: readonly string[];
   logger: Logger;
+  /**
+   * Stops whatever is running for a job right now. A job that took over a pull request is cancelled
+   * by taking its label off in any state, a session's included (assumption 123 (j)).
+   */
+  abort?: (jobId: string) => boolean;
 }
 
 /**
@@ -35,6 +40,9 @@ export interface PollerDeps {
  */
 export async function pollPullRequests(deps: PollerDeps): Promise<void> {
   for (const { job, pullRequest } of await deps.store.watchedPullRequests()) {
+    // A pull request taken over has its row from the start, but its job reads the pull request only
+    // once its worktree, and the repository's settings kept with it, are ready (assumption 123).
+    if (!job.published) continue;
     try {
       const status = await deps.forge.status({ repo: pullRequest.repo, number: pullRequest.number, url: pullRequest.url });
       await deps.store.pullRequestSeen(job.id, status.state === 'OPEN' ? 'open' : status.state === 'MERGED' ? 'merged' : 'closed');
@@ -61,7 +69,8 @@ export async function pollPullRequests(deps: PollerDeps): Promise<void> {
       for (const event of eventsOf(job, seen, autoMergeLabel(deps.runtimeRoot, job), pushing || stale || deps.dryRun ? null : pullRequest.requiredChecks, evicted)) {
         // Which head the code host named, and what it said, for each conflict it reports.
         if (event.type === 'ConflictDetected') deps.logger.info('the code host says the pull request conflicts', { jobId: job.id, pullRequest: pullRequest.url, headSha: status.headSha, mergeable: status.mergeable });
-        await deps.store.apply(job.id, event);
+        const result = await deps.store.apply(job.id, event);
+        if (result.accepted && result.job.state === 'Cancelled') deps.abort?.(job.id);
       }
       // A person's review, once the facts above are in, and only where the job is waiting on the
       // pull request with nothing queued: a question sends the job back to where it was without

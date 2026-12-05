@@ -9,7 +9,9 @@
  * except one: the machine's core cannot be drawn flat (BuildGate meets every state of the cycle
  * Migrating, Reviewing, CoverageGate, ProvingTests, AwaitingCi, OpeningPullRequest, whose chords
  * Reviewing to AwaitingCi and ProvingTests to OpeningPullRequest must cross), so Approving to
- * Reviewing crosses the line into OpeningPullRequest once, with a gap. `crossings()` checks it.
+ * Reviewing crosses the line into OpeningPullRequest once, with a gap. The takeover of a pull request
+ * someone else opened (assumption 123) goes from PreparingWorktree to AwaitingCi, which the line
+ * back to BuildGate fences off, so it crosses that line once too. `crossings()` checks both.
  */
 
 export interface MachineState {
@@ -136,6 +138,8 @@ const ROUTES: Record<string, Route> = {
   'ProvingTests>OpeningPullRequest': { d: 'M 1590 249 V 268 H 1865 V 960 H 30 V 520 H 60', label: { text: 'push and open the pull request', x: 960, y: 952 } },
   'AwaitingApproval>OpeningPullRequest': { d: 'M 1820 220 H 1865 V 960 H 30 V 520 H 60' },
   'ProvingTests>AwaitingCi': { d: 'M 1560 249 V 285 H 1845 V 655 H 570 V 549', label: { text: 'push to the open pull request', x: 1300, y: 647 } },
+  // A pull request someone else opened, taken over (assumption 123): straight to its checks.
+  'PreparingWorktree>AwaitingCi': { d: 'M 420 228 H 440 V 470 H 480 V 491', label: { text: 'pull request taken over', x: 452, y: 420, anchor: 'start' } },
 
   // Band 2: the pull request is open.
   'OpeningPullRequest>ResolvingConflict': { d: 'M 220 506 H 240 V 435 H 260' },
@@ -166,6 +170,9 @@ const ROUTES: Record<string, Route> = {
 export const ALLOWED_CROSSINGS: readonly (readonly [string, string])[] = [
   ['Reviewing>Approving', 'ProvingTests>OpeningPullRequest'],
   ['Reviewing>Approving', 'AwaitingApproval>OpeningPullRequest'],
+  // The takeover's way in reaches the second band only across the line back to BuildGate.
+  ['PreparingWorktree>AwaitingCi', 'OpeningPullRequest>BuildGate'],
+  ['PreparingWorktree>AwaitingCi', 'ResolvingConflict>BuildGate'],
 ];
 
 /** What each state means, in a sentence, for the panel a click opens. */

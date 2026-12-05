@@ -16,6 +16,11 @@ export interface ReviewRequest extends SessionSetup {
   earlier: readonly JobFinding[];
   /** The plan's numbered Requirements, which every reviewer ticks off (decided 2026-11-21). */
   requirements: readonly PlanRequirement[];
+  /**
+   * What the reviewer is told in place of the list when the job has no plan, as a pull request taken
+   * over has none (assumption 123 (f)).
+   */
+  noPlan?: string;
 }
 
 export interface ReviewOutcome {
@@ -47,7 +52,7 @@ export async function runReview(request: ReviewRequest, signal?: AbortSignal): P
       base_branch: request.baseBranch,
       changes: request.changes,
       earlier_findings: earlierFindingsText(earlier, request.teampack.fixSeverity),
-      requirements: requirementsText(request.requirements),
+      requirements: request.requirements.length === 0 && request.noPlan !== undefined ? request.noPlan : requirementsText(request.requirements),
       spec: request.spec,
     });
     let run = await runSession(request, { label: `review-${roleName}`, roleName, prompt }, signal);
