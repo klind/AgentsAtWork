@@ -1,13 +1,26 @@
 import { FileText } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/app-shell';
 import { Notice } from '@/components/notice';
 import { SettingCards } from '@/components/setting-cards';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePoll } from '@/hooks/use-poll';
 import type { TeampackFile, TeampackView } from '@/lib/api';
 import { plural } from '@/lib/format';
+
+// The Markdown library is about a third of the dashboard's size, so it loads only when a file is
+// first shown formatted.
+const Markdown = lazy(() => import('@/components/markdown').then((module) => ({ default: module.Markdown })));
+
+/** How a Markdown file is shown: formatted, or as written, which is what an agent is given. */
+type View = 'formatted' | 'raw';
+
+/** Whether a file is Markdown, which the panel can show formatted. */
+function isMarkdown(file: TeampackFile): boolean {
+  return /\.(md|markdown)$/i.test(file.path);
+}
 
 /** The files grouped by the folder at the top of the teampack, files at its top under none. */
 function byFolder(files: readonly TeampackFile[]): [string | null, TeampackFile[]][] {
@@ -28,6 +41,8 @@ function byFolder(files: readonly TeampackFile[]): [string | null, TeampackFile[
 export function TeampackPage() {
   const { data, error } = usePoll<TeampackView>('/teampack', 30000);
   const [open, setOpen] = useState<TeampackFile | null>(null);
+  // Kept from one file to the next, so someone checking the raw text of several need not switch back each time.
+  const [view, setView] = useState<View>('formatted');
 
   useEffect(() => {
     document.title = 'TeamPack · AgentsAtWork';
@@ -77,18 +92,32 @@ export function TeampackPage() {
         )}
       </div>
       <Sheet open={open !== null} onOpenChange={(value) => !value && setOpen(null)}>
-        <SheetContent className="w-full gap-0 sm:max-w-2xl">
+        <SheetContent className="w-full gap-0 sm:max-w-3xl">
           {open && (
             <>
               <SheetHeader>
                 <SheetTitle className="font-mono text-sm">{open.path}</SheetTitle>
                 <SheetDescription>{open.bytes.toLocaleString()} bytes</SheetDescription>
               </SheetHeader>
+              {open.text !== null && isMarkdown(open) && (
+                <Tabs value={view} onValueChange={(value) => setView(value as View)} className="px-4 pb-3">
+                  <TabsList>
+                    <TabsTrigger value="formatted">Formatted</TabsTrigger>
+                    <TabsTrigger value="raw">Raw</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              )}
               <div className="min-h-0 flex-1 overflow-auto px-4 pb-4">
                 {open.text === null ? (
                   <p className="text-sm text-muted-foreground">Too large to show here.</p>
+                ) : isMarkdown(open) && view === 'formatted' ? (
+                  <Suspense fallback={<p className="text-sm text-muted-foreground">Loading.</p>}>
+                    <Markdown text={open.text} />
+                  </Suspense>
                 ) : (
-                  <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{open.text}</pre>
+                  // As written, line for line: the panel is wide enough for the 100-character lines
+                  // the files keep to, and a longer line scrolls sideways instead of wrapping.
+                  <pre className="w-max min-w-full font-mono text-xs leading-relaxed whitespace-pre">{open.text}</pre>
                 )}
               </div>
             </>
