@@ -2949,6 +2949,17 @@ NuGet and MSBuild fixes, Slack messages through a person registry, Hangfire.
      and a review round, since the engineer changed the job's code where it met other people's
      changes, and approval is asked again where the job needs it, before the push. It counts
      toward the same `conflict_resolutions` cap, and the job parks when the cap is reached.
+     Refined 2026-12-06 (Kristian chose it after a job parked when another pull request merged
+     during its conflict session): a rebase the session finished on a base that moved meanwhile is
+     settled, not abandoned. The runtime writes the commit it rebases onto to `.agent/rebase-onto`
+     when it starts the rebase, and takes the rebase as finished when that commit is under the
+     branch, even when the base as fetched now is not. The job goes on to the build gate and the
+     review as after any settled conflict, and the push step rebases again on the base as it is
+     then (decision 4): a clean rebase there spends nothing, and a new conflict counts toward the
+     cap like any other. Only a rebase whose onto commit is not under the branch is abandoned, and
+     a missing record parks the job with that said, never a guess. Assumption for Kristian to
+     look at: the result on the older base is built and reviewed once before it is rebased again,
+     rather than rebased again straight away, so no new state or transition was needed.
   4. (2026-11-22) The update runs every time the job comes to the push step from review (or from
      approval) while no pull request exists, not once per job: after a repair or a settled
      conflict has been reviewed, the base is fetched and the branch rebased again, and when the

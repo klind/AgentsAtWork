@@ -1408,6 +1408,69 @@ describe('the effect handlers', () => {
     expect(pushed).toEqual([]);
   });
 
+  /** The well-behaved agent, whose conflict session runs `then` once it has settled the rebase. */
+  const settlingThen = (then: (cwd: string) => void) => {
+    const settle = afterFirstReview(() => landOnBase('feature.ts'));
+    return (request: SessionRequest): SessionResult => {
+      const result = settle(request);
+      if (step(request) === 'conflict') then(request.cwd);
+      return result;
+    };
+  };
+
+  it('take a rebase finished on a base that moved meanwhile as settled, and rebase again before the push', async () => {
+    dryRun = false;
+    sessionEnv = { PATH: '/usr/bin:/bin', HOME: home };
+    // Another pull request merges while the session works, and another job's fetch brings it into the clone.
+    agent = settlingThen((cwd) => {
+      landOnBase('other.ts');
+      git(cwd, 'fetch', '--quiet', remote, '+refs/heads/*:refs/remotes/origin/*');
+    });
+    const job = await run();
+
+    expect(job).toMatchObject({ state: 'AwaitingCi', counters: { conflict_resolutions: 1 } });
+    expect(await scenario.path(job.id)).not.toContain('NeedsHuman');
+    expect(sessions.map(step)).toEqual(['plan', 'implement', 'review', 'conflict', 'review']);
+    const settled = (await executed(job)).find((detail) => detail.kind === 'session' && detail.baseMovedMeanwhile === true);
+    expect(settled).toMatchObject({ rebased: 'main' });
+    // The push step rebased once more, cleanly: on top of the base as it is now, with both of its files.
+    const worktree = job.worktreePath!;
+    expect(git(worktree, 'rev-parse', 'HEAD~1')).toBe(git(remote, 'rev-parse', 'main'));
+    expect(existsSync(join(worktree, 'other.ts'))).toBe(true);
+    expect(existsSync(join(worktree, '.agent', 'rebase-onto'))).toBe(false);
+    expect(pushed).toHaveLength(1);
+  });
+
+  it('park the job when the session abandoned the rebase before the first push', async () => {
+    dryRun = false;
+    sessionEnv = { PATH: '/usr/bin:/bin', HOME: home };
+    const settle = afterFirstReview(() => landOnBase('feature.ts'));
+    agent = (request) => {
+      if (step(request) !== 'conflict') return settle(request);
+      git(request.cwd, 'rebase', '--abort');
+      return OK;
+    };
+    const parked = await run();
+
+    expect(parked).toMatchObject({ state: 'NeedsHuman', reason: 'the resolve_conflict session ended with the rebase on main abandoned: main is not under the branch' });
+  });
+
+  it('park the job when the base moved and the commit the rebase was made onto is not on record', async () => {
+    dryRun = false;
+    sessionEnv = { PATH: '/usr/bin:/bin', HOME: home };
+    agent = settlingThen((cwd) => {
+      landOnBase('other.ts');
+      git(cwd, 'fetch', '--quiet', remote, '+refs/heads/*:refs/remotes/origin/*');
+      rmSync(join(cwd, '.agent', 'rebase-onto'));
+    });
+    const parked = await run();
+
+    expect(parked).toMatchObject({
+      state: 'NeedsHuman',
+      reason: 'the resolve_conflict session ended with main not under the branch, and the commit the rebase was made onto was not recorded, so whether it finished cannot be told',
+    });
+  });
+
   it('push a rebased branch that is already on the code host with a lease on where it stood', async () => {
     dryRun = false;
     pushForReal = true;

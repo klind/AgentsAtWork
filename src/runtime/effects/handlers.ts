@@ -163,6 +163,12 @@ const MIGRATION_LOG_FILE = join('.agent', 'migration.log');
  * tests and the code of the round as JSON on its first two lines, then what the tests printed.
  */
 const PROOF_FAILURE_FILE = join('.agent', 'proof-failure.log');
+
+/**
+ * The commit the rebase before the first push is made onto, written when the rebase starts and read
+ * when it is settled, so a rebase finished on a base that moved meanwhile is told from one abandoned.
+ */
+const REBASE_ONTO_FILE = join('.agent', 'rebase-onto');
 const PROOF_TESTS = 'tests: ';
 const PROOF_CODE = 'code: ';
 
@@ -1801,9 +1807,12 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
     if (progress.at === 'none') {
       await deps.worktrees.fetch(job.repo);
       if (!(await gitSucceeds(path, ['merge-base', '--is-ancestor', baseRef(job), 'HEAD']))) {
+        // The commit itself, not the name: another job's fetch can move the name while this rebase runs.
+        const onto = (await git(path, ['rev-parse', `${baseRef(job)}^{commit}`])).trim();
+        writeFileSync(join(path, REBASE_ONTO_FILE), `${onto}\n`);
         let started: Awaited<ReturnType<typeof rebaseOnto>>;
         try {
-          started = await rebaseOnto(asOperator(job), baseRef(job));
+          started = await rebaseOnto(asOperator(job), onto);
         } catch (error) {
           if (!(error instanceof MergeError)) throw error;
           if (await rebaseUnderway(path)) await abortRebase(path);
@@ -1842,10 +1851,25 @@ export function createEffectExecutor(deps: WorkerDeps): EffectWorker {
       await report(job, { type: 'Fault', reason: `${who} ended without finishing the rebase on ${base}: ${progress.files.length} file(s) still hold a conflict, starting with: ${progress.files.slice(0, 3).join('; ')}` });
       return {};
     }
+    const ontoFile = join(path, REBASE_ONTO_FILE);
+    const onto = existsSync(ontoFile) ? readFileSync(ontoFile, 'utf8').trim() : null;
     if (!(await gitSucceeds(path, ['merge-base', '--is-ancestor', baseRef(job), 'HEAD']))) {
-      await report(job, { type: 'Fault', reason: `${who} ended with the rebase on ${base} abandoned: ${base} is not under the branch` });
-      return {};
+      if (onto === null) {
+        await report(job, { type: 'Fault', reason: `${who} ended with ${base} not under the branch, and the commit the rebase was made onto was not recorded, so whether it finished cannot be told` });
+        return {};
+      }
+      if (!(await gitSucceeds(path, ['merge-base', '--is-ancestor', onto, 'HEAD']))) {
+        await report(job, { type: 'Fault', reason: `${who} ended with the rebase on ${base} abandoned: ${base} is not under the branch` });
+        return {};
+      }
+      // Finished, on a base that moved while it ran (seen 2026-12-06, decided the same day): settled
+      // all the same. The build and the review follow, and the push step rebases again on the base as
+      // it is then, where a new conflict counts toward the cap like any other.
+      rmSync(ontoFile, { force: true });
+      await report(job, { type: 'ConflictResolved' });
+      return { rebased: base, onto, baseMovedMeanwhile: true };
     }
+    rmSync(ontoFile, { force: true });
     await report(job, { type: 'ConflictResolved' });
     return { rebased: base };
   };
