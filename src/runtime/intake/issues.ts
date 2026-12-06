@@ -53,10 +53,17 @@ export interface IssueDeps {
 }
 
 /**
- * The status labels start with this. Any label on an issue that does, other than the job's own,
- * is taken off, which also takes off one of an earlier name.
+ * The status labels start with this, short so the labels stay short (decided by Kristian,
+ * 2026-12-05). The auto-merge label may start with it too, so only the four status labels below
+ * count as status labels, never anything else that starts with it.
  */
-export const STATUS_PREFIX = 'agentsatwork: ';
+export const STATUS_PREFIX = 'aaw: ';
+
+/**
+ * What the status labels started with until 2026-12-05. Every label that starts with it is one of
+ * an earlier name, and is taken off wherever a status label is put on.
+ */
+const EARLIER_PREFIX = 'agentsatwork: ';
 
 /** The states in which the job waits for a person: parked, a person's approval or review, or a person's merge. */
 const WAITING_FOR_A_PERSON: ReadonlySet<State> = new Set<State>(['NeedsHuman', 'AwaitingApproval', 'AwaitingReviewer', 'HumanDriven']);
@@ -72,6 +79,15 @@ export const STATUS_LABELS = {
   merging: { name: `${STATUS_PREFIX}merging`, color: '0e8a16', description: "AgentsAtWork's pull request for this issue is approved and green, and is being merged" },
   person: { name: `${STATUS_PREFIX}needs a person`, color: 'd93f0b', description: 'The AgentsAtWork job for this issue waits for a person' },
 } as const;
+
+/**
+ * Whether a label is a status label, of today's names or an earlier one. GitHub matches label
+ * names without regard to case, so neither does this.
+ */
+export function isStatusLabel(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.startsWith(EARLIER_PREFIX) || Object.values(STATUS_LABELS).some((label) => label.name.toLowerCase() === lower);
+}
 
 /** The states in which the merge is under way: ready to hand over, or handed over. */
 const MERGING: ReadonlySet<State> = new Set<State>(['ReadyToMerge', 'Merging']);
@@ -726,10 +742,10 @@ async function showStatus(deps: IssueDeps, job: Job): Promise<void> {
   const repo = job.repo;
   const issue = job.issueNumber!;
   const wanted = statusLabel(job);
-  // GitHub matches label names without regard to case: a repository that has `agentsatwork: Merging`
-  // from before shows that spelling for `agentsatwork: merging`, and it is the same label.
+  // GitHub matches label names without regard to case: a repository that has `aaw: Merging` from
+  // before shows that spelling for `aaw: merging`, and it is the same label.
   const same = (name: string): boolean => wanted !== null && name.toLowerCase() === wanted.name.toLowerCase();
-  const present = (await deps.tracker.labels(repo, issue)).filter((name) => name.toLowerCase().startsWith(STATUS_PREFIX));
+  const present = (await deps.tracker.labels(repo, issue)).filter(isStatusLabel);
   const add = wanted !== null && !present.some(same) ? [wanted.name] : [];
   const remove = present.filter((name) => !same(name));
   if (wanted !== null && add.length > 0) {

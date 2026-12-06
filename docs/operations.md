@@ -130,7 +130,7 @@ protected_paths: [.github/]       # a change under these parks the job before re
 human_merge_paths: [migrations/]  # reviewed and approved, never merged by the pipeline
 required_checks:
   source: ruleset                 # or: source: list, names: [build]
-auto_merge_label: auto-merge
+auto_merge_label: "aaw: auto-merge"  # quoted, since it holds a colon
 isolation: host                   # or container, with container_image: <image>
 slow_tests:                       # optional; without it the slow-suite check is off
   step: Test                      # the CI step that runs the tests, by its name in the workflow
@@ -205,8 +205,8 @@ Every job comes from an issue; there is no spec folder (the inbox was dropped on
   that is assigned to the coder account becomes a job. The issue must begin with a fenced YAML block
   that sets `flow`, `auto_merge`, and `approval`; the issue's title is the pull request's
   title and the rest of the issue is the spec. Issues are read every minute. The runtime comments on
-  the issue as the job moves, keeps one status label on it (`agentsatwork: implementing`,
-  `in review`, `merging`, `needs a person`), and closes it when the job merges. Closing the issue
+  the issue as the job moves, keeps one status label on it (`aaw: implementing`,
+  `aaw: in review`, `aaw: merging`, `aaw: needs a person`), and closes it when the job merges. Closing the issue
   cancels its job. Assigning the issue again after a cancel starts over. The accepted spec is kept
   as `jobs/<name>/spec.md`.
 - **An issue with sub-issues** is never a job itself. Assign the parent issue to the coder account,

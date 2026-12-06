@@ -16,7 +16,7 @@ import { RepoConfigNotFoundError, type RepoConfig } from '../repo/repo-config.js
 import { parseSpec } from '../spec/spec.js';
 import { PullRequestTakenError, type Job, type JobStore } from '../store/job-store.js';
 import { WorktreeError } from '../worktree/worktrees.js';
-import { STATUS_PREFIX, statusLabel } from './issues.js';
+import { isStatusLabel, statusLabel } from './issues.js';
 
 /**
  * What the takeover of a labeled pull request needs (DESIGN.md section 15, assumption 123): a pull
@@ -289,7 +289,9 @@ const labelsMade = new WeakMap<TakeOverCalls, Set<string>>();
 async function showStatus(deps: Pick<TakeoverDeps, 'forge' | 'takeOver'>, job: Job, ref: PullRequestRef): Promise<void> {
   const wanted = statusLabel(job);
   const same = (name: string): boolean => wanted !== null && name.toLowerCase() === wanted.name.toLowerCase();
-  const present = (await deps.forge.status(ref)).labels.filter((name) => name.toLowerCase().startsWith(STATUS_PREFIX));
+  // Only the status labels: the auto-merge label sits on the same pull request and may share their
+  // prefix, and taking it off would cancel the job.
+  const present = (await deps.forge.status(ref)).labels.filter(isStatusLabel);
   const add = wanted !== null && !present.some(same) ? [wanted.name] : [];
   const remove = present.filter((name) => !same(name));
   if (add.length === 0 && remove.length === 0) return;

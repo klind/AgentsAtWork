@@ -643,7 +643,8 @@ export async function repository(repo: string, forge: ForgeAdapter, deps: Pick<D
     lines.push(
       labelled
         ? pass(area, `${repo}: the label ${config.autoMergeLabel} exists`)
-        : fail(area, `${repo}: no label ${config.autoMergeLabel}`, `Create it: gh label create ${config.autoMergeLabel} --repo ${repo}`),
+        : // Quoted for the shell, since a label's name may hold a space, as `aaw: auto-merge` does.
+          fail(area, `${repo}: no label ${config.autoMergeLabel}`, `Create it: gh label create '${config.autoMergeLabel.replaceAll("'", "'\\''")}' --repo ${repo}`),
     );
   }
   return lines;

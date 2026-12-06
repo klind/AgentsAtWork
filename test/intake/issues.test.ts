@@ -596,35 +596,35 @@ describe('issue intake and sync', () => {
     };
 
     await syncIssues(deps(tracker));
-    expect(labels.get(12)).toEqual(['agentsatwork: implementing']);
-    expect(await step('Implementing')).toEqual(['agentsatwork: implementing']);
-    expect(await step('Reviewing')).toEqual(['agentsatwork: implementing']);
-    expect(await step('AwaitingCi', true)).toEqual(['agentsatwork: in review']);
-    expect(await step('FixingCi', true)).toEqual(['agentsatwork: in review']);
-    expect(await step('HumanDriven', true)).toEqual(['agentsatwork: needs a person']);
-    expect(await step('ReadyToMerge', true)).toEqual(['agentsatwork: merging']);
-    expect(await step('Merging', true)).toEqual(['agentsatwork: merging']);
+    expect(labels.get(12)).toEqual(['aaw: implementing']);
+    expect(await step('Implementing')).toEqual(['aaw: implementing']);
+    expect(await step('Reviewing')).toEqual(['aaw: implementing']);
+    expect(await step('AwaitingCi', true)).toEqual(['aaw: in review']);
+    expect(await step('FixingCi', true)).toEqual(['aaw: in review']);
+    expect(await step('HumanDriven', true)).toEqual(['aaw: needs a person']);
+    expect(await step('ReadyToMerge', true)).toEqual(['aaw: merging']);
+    expect(await step('Merging', true)).toEqual(['aaw: merging']);
     expect(await step('Merged', true)).toEqual([]);
     // Each made once, the first time it is needed.
-    expect(made).toEqual(['agentsatwork: implementing', 'agentsatwork: in review', 'agentsatwork: needs a person', 'agentsatwork: merging']);
+    expect(made).toEqual(['aaw: implementing', 'aaw: in review', 'aaw: needs a person', 'aaw: merging']);
   });
 
-  it('takes a status label of an earlier name off the issue, and leaves the team\'s own labels', async () => {
+  it("takes a status label of an earlier name or prefix off the issue, and leaves the team's own labels, its own aaw: ones included", async () => {
     const { tracker, labels } = fakeTracker({ 'acme/api': [issue()] });
-    labels.set(12, ['bug', 'agentsatwork: in progress', 'agentsatwork: BuildGate']);
+    labels.set(12, ['bug', 'agentsatwork: in progress', 'agentsatwork: BuildGate', 'agentsatwork: implementing', 'aaw: frontend']);
     await scanIssues(deps(tracker));
     await syncIssues(deps(tracker));
-    expect(labels.get(12)).toEqual(['bug', 'agentsatwork: implementing']);
+    expect(labels.get(12)).toEqual(['bug', 'aaw: frontend', 'aaw: implementing']);
   });
 
   it('leaves a status label alone that GitHub spells with other capitals, since it is the same label', async () => {
     const { tracker, labels } = fakeTracker({ 'acme/api': [issue()] });
-    labels.set(12, ['bug', 'agentsatwork: Implementing']);
+    labels.set(12, ['bug', 'aaw: Implementing']);
     const edits: string[][][] = [];
     const watched: TrackerAdapter = { ...tracker, editLabels: async (repo, n, add, remove) => (edits.push([add, remove]), tracker.editLabels(repo, n, add, remove)) };
     await scanIssues(deps(watched));
     await syncIssues(deps(watched));
-    expect(labels.get(12)).toEqual(['bug', 'agentsatwork: Implementing']);
+    expect(labels.get(12)).toEqual(['bug', 'aaw: Implementing']);
     expect(edits).toEqual([[[], []]]);
   });
 

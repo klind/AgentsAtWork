@@ -194,7 +194,7 @@ describe('taking over a labeled pull request', () => {
     await syncTakenOver(deps(host));
     expect(host.comments).toEqual([expect.stringContaining('AgentsAtWork took over this pull request as job')]);
     expect(host.comments[0]).toContain('http://dash/jobs/');
-    expect(host.labels.get(7)).toEqual(['agentsatwork: implementing']);
+    expect(host.labels.get(7)).toEqual(['aaw: implementing']);
 
     const [job] = await scenario.store.list();
     await scenario.store.apply(job!.id, { type: 'CancelRequested', by: 'test' });
@@ -203,5 +203,14 @@ describe('taking over a labeled pull request', () => {
     expect(host.comments).toHaveLength(2);
     expect(host.comments[1]).toContain('was cancelled');
     expect(host.labels.get(7)).toEqual([]);
+  });
+
+  it('leaves an auto-merge label that shares the status prefix, and takes off status labels of the earlier prefix', async () => {
+    const host = fakeHost([pr()]);
+    // Taking `aaw: auto-merge` off would cancel the job, since the label is what hands it over.
+    host.labels.set(7, ['aaw: auto-merge', 'agentsatwork: implementing']);
+    await scanTakeovers(deps(host));
+    await syncTakenOver(deps(host));
+    expect(host.labels.get(7)).toEqual(['aaw: auto-merge', 'aaw: implementing']);
   });
 });

@@ -114,7 +114,8 @@ export async function proposeRepoConfig(request: ProposeRequest): Promise<void> 
       '',
       '# The required checks come from the branch ruleset on GitHub.',
       'required_checks: { source: ruleset }',
-      'auto_merge_label: auto-merge',
+      // Quoted: YAML reads an unquoted `aaw: auto-merge` as a map.
+      'auto_merge_label: "aaw: auto-merge"',
       'isolation: host',
       '',
     ].join('\n');

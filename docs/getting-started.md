@@ -159,7 +159,7 @@ them beside it ([below](#your-own-repositories)). In the playground:
 - give the coder and the reviewer accounts the Write role;
 - add a branch ruleset on the default branch with the CI's checks required;
 - turn on "Allow auto-merge" in the settings;
-- create the label `auto-merge` (`gh label create auto-merge --repo <owner/name>`).
+- create the label `aaw: auto-merge` (`gh label create 'aaw: auto-merge' --repo <owner/name>`).
 
 Setup asks for the playground as `owner/name`, the part of its address after `github.com/`: for
 `https://github.com/acme/api`, type `acme/api` (the whole address is taken too). It checks each of
@@ -316,6 +316,7 @@ When you are comfortable with how the pipeline works in the playground, move on 
 repositories you mean it for. `repos` in `agentsatwork.yaml` is the list of repositories it works
 in: replace the playground with them, or add them beside it. Each needs what the playground
 needed: its own committed `.agentsatwork.yml`, the coder and the reviewer with the Write role,
-GitHub Actions with a ruleset requiring its checks, "Allow auto-merge", and the `auto-merge` label.
+GitHub Actions with a ruleset requiring its checks, "Allow auto-merge", and the auto-merge label its `.agentsatwork.yml` names (`aaw: auto-merge`
+by default).
 Run `agentsatwork doctor` to check them, then restart the service
 (`sudo systemctl restart agentsatwork`).

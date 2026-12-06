@@ -509,6 +509,8 @@ describe('doctor', () => {
       'acme/api: auto-merge is not allowed, and main has no merge queue',
       'acme/api: no label llm-auto-merge',
     ]);
+    // Quoted, since a label's name may hold a space or a colon, as `aaw: auto-merge` does.
+    expect(failures(await runDoctor(config(), deps())).at(-1)?.remedy).toBe("Create it: gh label create 'llm-auto-merge' --repo acme/api");
 
     // A merge queue takes the merges, so auto-merge is not needed.
     host.way = { kind: 'queue' };
