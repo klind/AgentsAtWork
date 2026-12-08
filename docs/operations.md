@@ -362,7 +362,11 @@ on someone else, and green once merged; while the runtime is at work on the job 
 or waiting on CI) a turning ring takes the dot's place. A dry-run job ends waiting on CI for a pull
 request that was never opened, so nothing comes after: it does not turn, is not counted as in
 progress, and its Waiting on column says so; cancel it when you are done looking. Above the list are the counts of jobs that need a person, are in
-progress, and have merged, and what every job has spent. Its buttons:
+progress, and have merged, and what every job has spent. When the jobs come from more than one
+repository, a menu over the list shows one repository's jobs only, and the counts above then count
+that repository's jobs alone. The repository is kept in the page's address
+(`/dashboard?repo=acme/api`), so a link to it, and the back button from a job, show the same list.
+The list's buttons:
 
 - **Approve** and **Decline** on a job in `AwaitingApproval`. Approve opens the pull request;
   decline ends the job and leaves its branch on this machine only. Decline asks first.

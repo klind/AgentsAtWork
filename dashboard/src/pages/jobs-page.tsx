@@ -45,25 +45,37 @@ function PullRequestLink({ pullRequest }: { pullRequest: ListedJob['pullRequest'
   );
 }
 
+/** The style of a native select, as on the Interviews page, sized to its content. */
+const SELECT =
+  'h-8 max-w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30';
+
 /** The job list (DESIGN.md section 10), refreshed from `GET /jobs` every two seconds. */
 export function JobsPage() {
   const { data, error, refresh } = usePoll<JobList>('/jobs', 2000);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const jobs = data?.jobs ?? [];
+
+  // The repository and the page are in the address (?repo=acme/api&page=2), so the back button
+  // from a job returns to the same list, and a link to it shows the same jobs. With a repository
+  // picked, the figures count its jobs only (decided by Kristian, 2026-12-08), so the list can be
+  // shown without the other repositories' numbers; only the table is split into pages.
+  const [params, setParams] = useSearchParams();
+  const all = data?.jobs ?? [];
+  const repo = params.get('repo') ?? '';
+  const repos = [...new Set([...all.map((job) => job.repo), ...(repo === '' ? [] : [repo])])].sort();
+  const jobs = repo === '' ? all : all.filter((job) => job.repo === repo);
   const parked = jobs.filter((job) => job.state === 'NeedsHuman').length;
   const running = jobs.filter((job) => !isEnded(job.state) && job.state !== 'NeedsHuman' && !job.dryRunEnded).length;
   const merged = jobs.filter((job) => job.state === 'Merged').length;
   const spent = jobs.reduce((sum, job) => sum + job.spend.costUsd, 0);
 
-  // The page is in the address (?page=2), so the back button from a job returns to the same page.
-  // The figures above count every job; only the table is split into pages.
-  const [params, setParams] = useSearchParams();
   const pages = Math.max(1, Math.ceil(jobs.length / PAGE_SIZE));
   const asked = Number.parseInt(params.get('page') ?? '1', 10);
   const page = Number.isFinite(asked) ? Math.min(Math.max(asked, 1), pages) : 1;
   const first = (page - 1) * PAGE_SIZE;
   const shown = jobs.slice(first, first + PAGE_SIZE);
-  const goTo = (next: number) => setParams(next === 1 ? {} : { page: String(next) });
+  const show = (nextRepo: string, nextPage: number) =>
+    setParams({ ...(nextRepo === '' ? {} : { repo: nextRepo }), ...(nextPage === 1 ? {} : { page: String(nextPage) }) });
+  const goTo = (next: number) => show(repo, next);
 
   return (
     <>
@@ -85,13 +97,25 @@ export function JobsPage() {
           <Figure label="Need a person" value={parked} note={parked === 0 ? 'Nothing waits for you' : 'Open each to see what to do'} tone={parked > 0 ? 'bad' : undefined} />
           <Figure label="In progress" value={running} note="Running or waiting on CI and reviewers" />
           <Figure label="Merged" value={merged} note={plural(jobs.length, 'job', 'jobs') + ' in all'} />
-          <Figure label="Spent" value={money(spent)} note="Every job, over its whole life" />
+          <Figure label="Spent" value={money(spent)} note={repo === '' ? 'Every job, over its whole life' : 'Every job of the repository, over its whole life'} />
         </div>
 
         <Card className="gap-0 overflow-hidden py-0">
           <CardHeader className="border-b py-4">
-            <CardTitle>All jobs</CardTitle>
+            <CardTitle>{repo === '' ? 'All jobs' : repo}</CardTitle>
             <CardDescription>{data ? plural(jobs.length, 'job', 'jobs') : 'Loading.'}</CardDescription>
+            {repos.length > 1 && (
+              <CardAction>
+                <select aria-label="Repository" className={SELECT} value={repo} onChange={(event) => show(event.target.value, 1)}>
+                  <option value="">All repositories</option>
+                  {repos.map((one) => (
+                    <option key={one} value={one}>
+                      {one}
+                    </option>
+                  ))}
+                </select>
+              </CardAction>
+            )}
           </CardHeader>
           <Table>
             <TableHeader className="bg-muted">
@@ -152,7 +176,7 @@ export function JobsPage() {
               {data && jobs.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-10 text-center text-muted-foreground">
-                    No jobs yet. Assign an issue to the coder, or file a spec with agentsatwork submit.
+                    {repo === '' ? 'No jobs yet. Assign an issue to the coder, or file a spec with agentsatwork submit.' : `No jobs in ${repo}.`}
                   </TableCell>
                 </TableRow>
               )}
