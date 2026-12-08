@@ -1,6 +1,6 @@
 {
   "name": "agentsatwork",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "An open source software factory: a deterministic runtime that turns a ticket or spec into reviewed, merged pull requests.",
   "license": "Apache-2.0",
   "private": true,
