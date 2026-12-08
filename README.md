@@ -8,6 +8,8 @@ AgentsAtWork is a software factory you run yourself. You hand it a spec, a Markd
 issue, and it drives coding agents through a fixed pipeline until there is a reviewed, green pull
 request, and merges it when you allow that.
 
+![A job in review on the dashboard: its steps, cost, turns, where the time went, and its ledger](docs/images/job-running.png)
+
 The runtime is deterministic. Agents write code, review it, and fix what the build, the reviewers,
 CI, and people report. Everything else is plain code with a state machine and a ledger: which step
 runs next, every push, every pull request, every approval and merge, every cap and budget. No model
@@ -44,6 +46,22 @@ repositories are supported, and the build and test commands are the repository's
 
 Every loop has a cap, and every cap parks the job for a person instead of failing it. A parked job
 keeps all its work and can be resumed from the dashboard.
+
+## The dashboard
+
+Every job, its state, its pull request, and what it cost, filtered here to one repository:
+
+![The job list: two jobs at work, one waiting for approval and one waiting on CI, and the merged and cancelled jobs before them](docs/images/jobs.png)
+
+A job that waits for a person before its first push. The ledger lists every step the runtime took,
+with the time and the cost of each session:
+
+![A job waiting for approval, with its ledger](docs/images/job-awaiting-approval.png)
+
+The Architecture page draws the state machine itself, every state and every transition, and plays a
+few jobs through it:
+
+![The state machine on the Architecture page](docs/images/architecture.png)
 
 ## Requirements
 
