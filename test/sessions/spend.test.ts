@@ -38,13 +38,13 @@ describe('spend', () => {
     expect(spend).toMatchObject({ tokens: 90_000, turns: 9 });
   });
 
-  it('takes tokens as everything the provider processed, and leaves out what the tool did not report', () => {
+  it('takes tokens as input, output, and cache writes, without cache reads, and leaves out what the tool did not report', () => {
     const result = { sessionId: 's', isError: false, turns: 3, resultText: '' };
     expect(figuresOf(result)).toEqual({ turns: 3 });
     expect(figuresOf({ ...result, costUsd: 0.5, usage: { input: 10, output: 20, cacheRead: 300, cacheWrite: 40 } })).toEqual({
       turns: 3,
       costUsd: 0.5,
-      tokens: 370,
+      tokens: 70,
     });
   });
 

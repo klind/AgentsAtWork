@@ -24,15 +24,17 @@ export interface Spend {
 }
 
 /**
- * The spend figures of a session result. Tokens are everything the model provider processed for
- * the session: input, output, and what was read from and written to its cache.
+ * The spend figures of a session result. Tokens are the new work the model provider did for the
+ * session: input, output, and what was written to its cache. What was read back from the cache is
+ * left out (decided 2026-12-08): the whole conversation is read again on every turn, so cache reads
+ * grew with the length of a session rather than with its work, and they are already in the cost.
  */
 export function figuresOf(result: SessionResult): SessionFigures {
   const { usage } = result;
   return {
     turns: result.turns,
     ...(result.costUsd === undefined ? {} : { costUsd: result.costUsd }),
-    ...(usage === undefined ? {} : { tokens: usage.input + usage.output + usage.cacheRead + usage.cacheWrite }),
+    ...(usage === undefined ? {} : { tokens: usage.input + usage.output + usage.cacheWrite }),
   };
 }
 

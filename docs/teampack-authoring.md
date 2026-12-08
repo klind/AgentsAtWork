@@ -371,12 +371,14 @@ The budget is the ceiling of one job, checked before every session and review ro
 |---|---|
 | `job_hours` | Wall clock since the job was made or last resumed, waiting included |
 | `job_cost_usd` | Dollars, as the harness reports them |
-| `job_tokens` | Every token the provider processed: input, output, cache reads and writes |
+| `job_tokens` | Input, output, and cache writes; cache reads are not counted |
 | `job_turns` | Turns over all sessions |
 
 A harness that does not report a level is held by the others: Codex reports tokens and no cost, so
-`job_tokens` is what bounds it. Cache reads are most of the tokens on a long job, so the token cap
-is often reached before the dollar cap. A resume gives the job a fresh budget.
+`job_tokens` is what bounds it. Cache reads are left out because the agent reads its whole
+conversation from the cache again on every turn: on a long session they are almost all of the
+tokens (one real implement session: 41.8 million read back, 0.6 million of new work), and they are
+already in the cost. A resume gives the job a fresh budget.
 
 ## Coverage
 
