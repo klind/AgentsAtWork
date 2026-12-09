@@ -1,0 +1,47 @@
+# What this repository tells AgentsAtWork about itself, so the runtime can take jobs on its own
+# code. Every key must be written. It is read from the default branch, and nowhere else.
+
+stack: node
+base_branch: main
+
+# not_required lets each issue decide: a job waits for a person before its first push only when
+# its issue says approval: required.
+approval: not_required
+
+commands:
+  # Each is one line, run through a shell. The build line installs dependencies. The same steps as
+  # .github/workflows/ci.yml.
+  build: npm ci && npm run typecheck && npm run build
+  # Both databases are supported, so the store, effect, intake, and poller tests run a second time
+  # on Postgres (PGlite, so no server is needed), as CI does.
+  test: npm test && npm run test:postgres
+  # Runs only the given test files, for the proof that a job's tests check its change.
+  test_files: npx vitest run {files}
+  # How long any one command may run, in minutes, before it is killed.
+  timeout_min: 15
+  # The suite takes about a minute, so the engineer runs all of it once before it finishes a session.
+  whole_suite_in_session: true
+
+# Which files are tests, for the proof: the same patterns as vitest.config.ts.
+test_paths: ["test/**/*.test.ts", "dashboard/src/**/*.test.ts"]
+
+# The runtime's own schema changes are code in src/, with no separate migration tool to check.
+migrations: { enabled: false }
+
+# No Vitest coverage provider is installed, so the gate cannot measure.
+coverage: { enabled: false }
+
+# Changes here are rejected before review.
+protected_paths: [".github/workflows/"]
+
+# Every job merges on its own once its checks pass (decided by Kristian on 2026-12-09). The server
+# keeps running what was deployed until a person deploys again.
+human_merge_paths: []
+
+# The names of the required checks come from the branch ruleset on GitHub. It requires test, the
+# job in .github/workflows/ci.yml.
+required_checks: { source: ruleset }
+
+# Quoted, since the label holds a colon.
+auto_merge_label: "aaw: auto-merge"
+isolation: host
