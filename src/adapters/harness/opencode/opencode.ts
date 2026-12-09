@@ -97,6 +97,7 @@ export function sessionEnv(request: SessionRequest): Record<string, string> {
  */
 export function commandLine(request: SessionRequest): [string, ...string[]] {
   const args: [string, ...string[]] = ['opencode', 'run', '--format', 'json', '--agent', AGENT, '-m', request.role.model, '--print-logs', '--log-level', 'ERROR'];
+  if (request.role.effort !== undefined) args.push('--variant', request.role.effort);
   if (request.resumeSessionId !== undefined) args.push('--session', request.resumeSessionId);
   return args;
 }

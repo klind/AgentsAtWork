@@ -130,6 +130,32 @@ describe('the interviewer role', () => {
   });
 });
 
+describe("a role's effort", () => {
+  /** The example teampack with an `effort` line added to the engineer. */
+  const withEffort = (line: string) => edited('max_turns: 200', `    max_turns: 200\n    ${line}`);
+
+  it('may be left out, and the role then has none', () => {
+    const teampack = parseTeampack(TEXT, DIR, files);
+    for (const role of Object.values(teampack.roles)) expect('effort' in role).toBe(false);
+  });
+
+  it('is carried exactly as written, whatever the text', () => {
+    expect(parseTeampack(withEffort('effort: high'), DIR, files).roles.engineer!.effort).toBe('high');
+    expect(parseTeampack(withEffort('effort: " Max Thinking "'), DIR, files).roles.engineer!.effort).toBe(' Max Thinking ');
+  });
+
+  it('is refused when empty, naming the role', () => {
+    expect(problems(withEffort('effort: ""'))).toEqual(['roles.engineer.effort: must not be empty']);
+    expect(problems(withEffort('effort: "   "'))).toEqual(['roles.engineer.effort: must not be empty']);
+  });
+
+  it('is refused when it is not text, naming the role', () => {
+    for (const value of ['3', 'true', '[high]', '']) {
+      expect(problems(withEffort(`effort: ${value}`))).toEqual(['roles.engineer.effort: expected text']);
+    }
+  });
+});
+
 describe('a wrong teampack refuses to load', () => {
   it('names the one place it looked when there is no teampack.yaml', () => {
     expect(() => loadTeampack('/no/such/teampack')).toThrow(TeampackNotFoundError);

@@ -201,6 +201,12 @@ describe('the OpenCode command line and config', () => {
     expect(commandLine(request(playback([])))).toEqual(['opencode', 'run', '--format', 'json', '--agent', 'agentsatwork', '-m', 'openrouter/openai/gpt-5.1', '--print-logs', '--log-level', 'ERROR']);
   });
 
+  it("picks the role's effort as the model variant, and no variant when the role sets none", () => {
+    const args = commandLine(request(playback([]), { role: { model: 'openrouter/openai/gpt-5.1', effort: 'high', maxTurns: 200, readOnly: false } }));
+    expect(args.slice(args.indexOf('--variant'), args.indexOf('--variant') + 2)).toEqual(['--variant', 'high']);
+    expect(commandLine(request(playback([])))).not.toContain('--variant');
+  });
+
   it('hands the agent over inline, with the role prompt, and keeps .claude folders and updates out', () => {
     const env = sessionEnv(request(playback([])));
     expect(env).toMatchObject({ PATH: '/usr/bin:/bin', OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1' });

@@ -231,6 +231,12 @@ describe('the command line', () => {
     expect(args).not.toContain('Implement the spec.');
   });
 
+  it("asks for the role's effort as written, and for none when the role sets none", () => {
+    const args = commandLine(request(playback([]), { role: { model: 'claude-sonnet-5-5', effort: 'low', maxTurns: 200, readOnly: false } }));
+    expect(args.slice(args.indexOf('--effort'), args.indexOf('--effort') + 2)).toEqual(['--effort', 'low']);
+    expect(commandLine(request(playback([])))).not.toContain('--effort');
+  });
+
   it('chooses the session id for a new session, and resumes by id instead when asked', () => {
     expect(commandLine(request(playback([]))).slice(-2)).toEqual(['--session-id', '11111111-1111-4111-8111-111111111111']);
     expect(commandLine(request(playback([]), { resumeSessionId: 'sess-1' })).slice(-2)).toEqual(['--resume', 'sess-1']);

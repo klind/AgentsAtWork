@@ -104,6 +104,7 @@ function settings(request: SessionRequest): string[] {
     // Only the park triage searches the web (decided 2026-11-21). Codex has no fetch tool of its own,
     // and the sandbox's network stays off, so the commands it runs still cannot reach out.
     `web_search="${request.web === true ? 'live' : 'disabled'}"`,
+    ...(request.role.effort !== undefined ? [`model_reasoning_effort=${tomlString(request.role.effort)}`] : []),
   ];
   return [
     '--json',

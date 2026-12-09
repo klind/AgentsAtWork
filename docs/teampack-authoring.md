@@ -22,7 +22,7 @@ my-teampack/
 
 Every key in `teampack.yaml` and in each front matter must be written. A key that is missing,
 misspelled, or of the wrong type refuses to load, and every problem is reported at once, with the
-file and the key.
+file and the key. The one exception is a role's `effort`, which may be left out (see below).
 
 ## teampack.yaml
 
@@ -34,6 +34,7 @@ roles:
   engineer:
     harness: claude-code       # claude-code, codex, or opencode
     model: claude-opus-5-5     # the model name the harness takes
+    # effort: high             # optional: how hard the model thinks, as the harness takes it
     max_turns: 200             # turns of one session before it stops
     timeout_min: 45            # wall clock of one session before it is killed
     skills: [write-migration]  # skills/<name>/SKILL.md, for this role only
@@ -92,6 +93,19 @@ coverage_gate:
 A role runs on any harness this runtime has, and roles may mix them. For OpenCode the model is
 written as `provider/model`. Whether a role may change files is written in its agent file, not
 here.
+
+`effort` sets how hard a role's model thinks, so a role can run the same model faster or more
+cheaply. It is the one role key that may be left out: a role without it passes no effort setting,
+and its agent tool uses its own default. Any text that is not empty is accepted, and the value goes
+to the agent tool exactly as written; the runtime keeps no list of valid values. Write a value the
+role's agent tool accepts: if the tool refuses it, the session fails with the tool's own message.
+An `effort` that is empty or not text refuses to load, naming the role. Each harness receives it as:
+
+| Harness       | Option                                  |
+|---------------|-----------------------------------------|
+| `claude-code` | `--effort <value>`                      |
+| `codex`       | `-c model_reasoning_effort="<value>"`   |
+| `opencode`    | `--variant <value>`                     |
 
 `routes` send some phases to another role when the change touches certain paths:
 
