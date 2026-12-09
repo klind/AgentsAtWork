@@ -131,8 +131,20 @@ const config = (changes: Partial<Config> = {}): Config => ({
   ...changes,
 });
 
+/**
+ * The host, except that it has no journalctl: the log check runs only where systemd does, so
+ * without this the lines would differ between a Mac and a Linux machine such as the CI runner.
+ */
+const withoutJournal: DoctorDeps['executor'] = {
+  ...hostExecutor,
+  run: (request, signal) =>
+    'shell' in request.command && request.command.shell === 'command -v journalctl'
+      ? Promise.resolve({ exitCode: 1, ended: 'exited' as const, stdout: '', stderr: '', durationMs: 1 })
+      : hostExecutor.run(request, signal),
+};
+
 const deps = (changes: Partial<DoctorDeps> = {}): DoctorDeps => ({
-  executor: hostExecutor,
+  executor: withoutJournal,
   harnesses: { 'claude-code': harness },
   stacks: { node: nodeStack },
   forge,
