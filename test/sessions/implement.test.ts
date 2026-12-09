@@ -91,6 +91,19 @@ describe('implementing a spec', () => {
     expect(session).toMatchObject({ cwd: worktree, env: { PATH: '/usr/bin:/bin' }, secretPaths: ['/etc/agentsatwork/env'] });
   });
 
+  it("hands the role's effort to the agent tool in every session", async () => {
+    const engineer = { ...TEAMPACK.roles.engineer!, effort: 'low' };
+    const agent = harness([OK, OK], writesPlan);
+    await runImplement(request(agent, { teampack: { ...TEAMPACK, roles: { ...TEAMPACK.roles, engineer } } }));
+    expect(agent.requests.map((session) => session.role.effort)).toEqual(['low', 'low']);
+  });
+
+  it('hands no effort to the agent tool when the role sets none', async () => {
+    const agent = harness([OK, OK], writesPlan);
+    await runImplement(request(agent));
+    expect(agent.requests.map((session) => session.role.effort)).toEqual([undefined, undefined]);
+  });
+
   it('fills the spec, its id, and the branch into the prompts', async () => {
     const agent = harness([OK, OK], writesPlan);
     await runImplement(request(agent, { spec: 'Use {{branch}} literally.' }));

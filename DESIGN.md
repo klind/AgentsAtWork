@@ -1214,6 +1214,20 @@ its policy from it. The example teampack in `teampacks/example/` uses Claude Cod
 the OpenCode adapter exists (M4). Its engineer and its test-engineer run on Opus 5.5
 (`claude-opus-5-5`, decided 2026-10-04; both were on Sonnet 5.5 before).
 
+A role may also set `effort`, how hard its model thinks, so a team can run the same model with less
+thinking per turn instead of only changing the model. Two decisions by Kristian on 2026-12-09: (a)
+`effort` is optional, the one role key with no value required: a role without it passes no effort
+setting, and its agent tool uses its own default; (b) any text is accepted: the runtime checks only
+that the value is a non-empty string, refusing an empty or non-text one at load with the role named,
+and passes it on exactly as written. It keeps no list of valid values for any harness: the
+teampack's author writes a value the role's agent tool accepts, and a value the tool refuses fails
+the session with the tool's own message. Claude Code receives it as `--effort <value>`, Codex as
+`-c model_reasoning_effort=<value>` (a TOML string, beside the adapter's other `-c` overrides), and
+OpenCode as `--variant <value>`. Every session started on a teampack role carries it (job sessions,
+the park triage, the spec review, and the interviews; the learner's when its session is built); the
+one-turn login check of `people` builds its own role and sets none. The example teampack sets no
+effort on any role, so it runs on every agent tool's default.
+
 The author of an agent's commits is the operator (decided 2026-10-04): git fills in the name and
 email from the settings of whoever runs the runtime, and the pipeline sets nothing. The first real
 sessions showed this is what happens when nothing is done, and Kristian chose to leave it so. The
@@ -1647,7 +1661,8 @@ The rule holds for every file an adopter writes (decided 2026-10-03): the runtim
 agent files, the repo's `.agentsatwork.yml`, and spec front matter. Any key that changes what the
 runtime does must be written; a list may be empty but must be present (`routes: []`). Only pure
 information may be left out, such as a spec's `title`, `author`, and `tracker_ref`, because leaving it
-out changes no behavior. Where an older passage of this brief still says a key is optional, has a
+out changes no behavior. One role key in `teampack.yaml` is the exception (decided by Kristian on
+2026-12-09, section 7): `effort` may be left out, and then the agent tool's own default applies. Where an older passage of this brief still says a key is optional, has a
 default, or falls back, this rule wins, and the passage is corrected when the code for it is written.
 Known cases: a role's `skills`, `read_only` in its agent file, `routes`, and the coverage gate per flow in
 `teampack.yaml`; the build, test, and migration commands, the auto-merge label name, and `isolation` in

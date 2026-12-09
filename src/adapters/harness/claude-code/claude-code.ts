@@ -92,6 +92,7 @@ export function commandLine(request: SessionRequest): [string, ...string[]] {
     '--permission-prompts',
     'none',
   ];
+  if (request.role.effort !== undefined) args.push('--effort', request.role.effort);
   if (request.resumeSessionId !== undefined) args.push('--resume', request.resumeSessionId);
   else if (request.sessionId !== undefined) args.push('--session-id', request.sessionId);
   return args;

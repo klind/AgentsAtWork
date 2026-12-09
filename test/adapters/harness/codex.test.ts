@@ -202,6 +202,15 @@ describe('the Codex command line', () => {
     expect(argv).toContain('default_permissions="agentsatwork"');
   });
 
+  it("sets the role's effort as a TOML string among the overrides, new or resumed, and none when the role sets none", () => {
+    const role = { model: 'gpt-6.1-terra', effort: 'medium', maxTurns: 200, readOnly: false };
+    for (const argv of [commandLine(request(playback([]), { role })), commandLine(request(playback([]), { role, resumeSessionId: THREAD }))]) {
+      expect(argv.slice(argv.indexOf('model_reasoning_effort="medium"') - 1, argv.indexOf('model_reasoning_effort="medium"') + 1)).toEqual(['-c', 'model_reasoning_effort="medium"']);
+    }
+    expect(commandLine(request(playback([]), { role: { ...role, effort: 'very "high"' } }))).toContain('model_reasoning_effort="very \\"high\\""');
+    expect(commandLine(request(playback([]))).join(' ')).not.toContain('model_reasoning_effort');
+  });
+
   it('opens a conversation with the script as developer instructions', () => {
     expect(interactiveCommand({ cwd: dir, systemPrompt: 'Interview "them".', initialPrompt: 'Start.', env: {} })).toEqual(['codex', '-c', 'developer_instructions="Interview \\"them\\"."', 'Start.']);
   });

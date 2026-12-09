@@ -77,6 +77,12 @@ export interface Skill {
 export interface Role {
   harness: string;
   model: string;
+  /**
+   * How hard the model thinks, handed to the agent tool exactly as written (decided 2026-12-09):
+   * absent when the role sets none, so the tool uses its own default. The runtime keeps no list of
+   * valid values; a value the tool refuses fails the session with the tool's own message.
+   */
+  effort?: string;
   maxTurns: number;
   timeoutMin: number;
   skills: string[];
@@ -186,7 +192,9 @@ export function parseTeampack(text: string, dir: string, read: ReadTeampackFile 
   return teampack;
 }
 
-const ROLE_KEYS = ['harness', 'model', 'max_turns', 'timeout_min', 'skills'] as const;
+const REQUIRED_ROLE_KEYS = ['harness', 'model', 'max_turns', 'timeout_min', 'skills'] as const;
+/** `effort` is the one role key that may be left out (decided 2026-12-09). */
+const ROLE_KEYS = [...REQUIRED_ROLE_KEYS, 'effort'] as const;
 
 function roles(root: Section, dir: string, read: ReadTeampackFile, skillMap: Teampack['skills']): Teampack['roles'] {
   const result: Teampack['roles'] = {};
@@ -197,7 +205,7 @@ function roles(root: Section, dir: string, read: ReadTeampackFile, skillMap: Tea
   for (const name of section.keys()) {
     const role = section.section(name);
     if (!role) continue;
-    role.must(...ROLE_KEYS);
+    role.must(...REQUIRED_ROLE_KEYS);
     const skills = role.stringList('skills') ?? [];
     for (const skill of skills) {
       if (Object.hasOwn(skillMap, skill)) continue;
@@ -211,10 +219,12 @@ function roles(root: Section, dir: string, read: ReadTeampackFile, skillMap: Tea
       role.problem('read_only', `is not a teampack.yaml setting: it is written in the agent file, ${agentFile}`);
       role.boolean('read_only');
     }
+    const effort = roleEffort(role);
 
     result[name] = {
       harness: role.string('harness') ?? '',
       model: role.string('model') ?? '',
+      ...(effort !== undefined ? { effort } : {}),
       maxTurns: role.integer('max_turns', { min: 1 }) ?? 1,
       timeoutMin: role.integer('timeout_min', { min: 1 }) ?? 1,
       skills,
@@ -224,6 +234,14 @@ function roles(root: Section, dir: string, read: ReadTeampackFile, skillMap: Tea
     role.done(ROLE_KEYS);
   }
   return result;
+}
+
+/** A role's effort, when it sets one: any text that is not empty, kept as written. */
+function roleEffort(role: Section): string | undefined {
+  if (!role.has('effort')) return undefined;
+  const effort = role.string('effort');
+  if (effort !== undefined && effort.trim() === '') role.problem('effort', 'must not be empty');
+  return effort;
 }
 
 const SKILL_KEYS = ['name', 'description'] as const;

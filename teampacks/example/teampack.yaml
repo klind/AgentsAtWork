@@ -2,13 +2,23 @@
 # standards your team follows, and the numbers below.
 #
 # Every key must be written. There are no built-in defaults: a key left out or misspelled
-# refuses to start and is named.
+# refuses to start and is named. The one exception is a role's effort, below.
 
 name: example
 version: 1
 
 # One entry per agent. Each needs agents/<name>.md beside this file. Whether an agent may change
 # files (read_only) is written in that file, not here.
+#
+# A role may also set how hard its model thinks, with an effort key, such as
+#
+#     effort: low
+#
+# It is optional: a role without it runs on its agent tool's own default, as every role here does.
+# Any text that is not empty is accepted and handed to the agent tool exactly as written, so write a
+# value the role's tool accepts; one it refuses fails the session with the tool's own message.
+# Claude Code receives it as --effort <value>, Codex as -c model_reasoning_effort="<value>", and
+# OpenCode as --variant <value>.
 roles:
   engineer:
     harness: claude-code
