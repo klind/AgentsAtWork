@@ -98,6 +98,12 @@ export function parkReason(change: LedgerEntry): string | null {
   return typeof change.detail.reason === 'string' ? change.detail.reason : null;
 }
 
+/** Why a state change handed the merge to a person, as the runtime recorded it with the change. */
+export function handOverReason(change: LedgerEntry): string | null {
+  if (change.to !== 'HumanDriven' || change.from === 'HumanDriven') return null;
+  return typeof change.detail.reason === 'string' ? change.detail.reason : null;
+}
+
 type Budget = Record<BudgetCap, number>;
 
 /**

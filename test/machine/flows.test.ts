@@ -236,7 +236,19 @@ describe('merge handling', () => {
   it('parks in HumanDriven when the spec says auto_merge: false', () => {
     const { job, effects } = drive(newJob({ autoMerge: false }), [...TO_AWAITING_CI, { type: 'ChecksPassed' }, { type: 'ApprovedAndGreen' }]);
     expect(job.state).toBe('HumanDriven');
+    expect(job.reason).toBe('auto-merge is off for this job, so a person merges');
     expect(effects).toEqual([{ kind: 'notify', about: 'human-driven' }]);
+  });
+
+  it('keeps why a person merges through a question, and drops it once the pipeline merges again', () => {
+    const handed = drive(newJob({ state: 'ReadyToMerge', published: true }), [{ type: 'HumanMergeRequired', reason: 'it changes files that a person must merge: infra/README.md' }]);
+    const asked = drive(handed.job, [{ type: 'QuestionAsked', reviewer: 'bob', reviewIds: [2] }, { type: 'QuestionAnswered' }]);
+    expect(asked.path).toEqual(['HumanDriven', 'AnsweringQuestion', 'HumanDriven']);
+    expect(asked.job.reason).toBe('it changes files that a person must merge: infra/README.md');
+
+    const takenBack = drive(newJob({ state: 'HumanDriven', autoMerge: false, published: true, reason: 'auto-merge is off for this job, so a person merges' }), [{ type: 'AutoMergeLabelAdded' }]);
+    expect(takenBack.job.state).toBe('ReadyToMerge');
+    expect(takenBack.job.reason).toBeNull();
   });
 
   it('hands a HumanDriven job to the pipeline when the label is added', () => {
@@ -266,6 +278,7 @@ describe('merge handling', () => {
     const { job, effects } = drive(newJob({ state, published: true }), [{ type: 'AutoMergeLabelRemoved' }]);
     expect(job.state).toBe('HumanDriven');
     expect(job.autoMerge).toBe(false);
+    expect(job.reason).toBe('the auto-merge label was removed from the pull request, so a person merges');
     expect(effects).toEqual([{ kind: 'notify', about: 'human-driven' }]);
   });
 
@@ -300,6 +313,7 @@ describe('merge handling', () => {
       { type: 'HumanMergeRequired', reason: 'touches deploy/' },
     ]);
     expect(job.state).toBe('HumanDriven');
+    expect(job.reason).toBe('touches deploy/');
   });
 
   it('completes the job when a human merges the pull request', () => {

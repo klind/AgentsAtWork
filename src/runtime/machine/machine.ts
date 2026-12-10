@@ -103,6 +103,10 @@ export function transition(job: JobSnapshot, event: JobEvent, policy: Policy): T
   // A job waiting on a red base says why, for as long as it waits (decided 2026-11-22).
   if (to === 'WaitingOnBase' && from !== 'WaitingOnBase') next.reason = rule.reason?.(ctx) ?? null;
   if (from === 'WaitingOnBase' && to !== 'WaitingOnBase' && to !== 'NeedsHuman' && to !== 'Cancelled') next.reason = null;
+  // A job handed to a person says why a person merges, for as long as it is (decided 2026-12-10).
+  // Back from answering a question, the rule gives no reason and the one from before stays.
+  if (to === 'HumanDriven' && from !== 'HumanDriven' && rule.reason) next.reason = rule.reason(ctx);
+  if (from === 'HumanDriven' && to !== 'HumanDriven' && to !== 'AnsweringQuestion' && to !== 'NeedsHuman' && to !== 'Cancelled') next.reason = null;
 
   // Leaving a session state for a parked or terminal one: whatever is still running must stop.
   const stops = to === 'NeedsHuman' || isTerminal(to);

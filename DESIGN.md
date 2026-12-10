@@ -490,6 +490,16 @@ Terminal states are never left. Cancel and fault handling bind to every non-term
   a person merges it whatever the job's `auto_merge` or the label say, and the job goes to
   `HumanDriven`. `protected_paths` will use the same rule. The alternatives were the same without
   the comment, or wildcard patterns.
+- A human-driven job says why a person merges (decided 2026-12-10, asked for by Kristian after a job
+  went to `HumanDriven` with no word on the dashboard of why). Every rule into `HumanDriven` gives a
+  reason, and the job keeps it as its `reason` while it is human driven, as a job waiting on a red
+  base does: the files a person must merge, named by the merge check; auto-merge off for the job; or
+  the auto-merge label removed. Back from answering a question the reason stays; leaving for any
+  other state clears it, and a park or a cancel sets its own. The dashboard shows it under the step
+  into `HumanDriven` on the timeline, as a notice on the job page, and under the job in the list,
+  in the yellow of a job that waits on someone else, and the job page's tag then says "a person
+  merges" even when the job's `auto_merge` is on. The alternative was for the dashboard to read the
+  reason from the ledger's event, which only the merge check's event carries.
 - A pull request that comes back unmerged from `Merging` is handled as the earlier pipeline does it
   (decided 2026-11-01). It comes back when the merge queue throws it out, or, with auto-merge, when
   the request to merge is gone while the pull request is still open. The poller reads the pull

@@ -200,7 +200,7 @@ export const MEANING: Record<string, string> = {
   ReadyToMerge: 'Green and approved: the merge preconditions are checked, the auto-merge label among them.',
   Merging: 'Auto-merge is turned on, or the pull request enters the merge queue.',
   AwaitingReviewer: 'A person’s change request is fixed and green: waits until that person approves.',
-  HumanDriven: 'No auto-merge label: a person merges. Adding the label hands the pull request back to the agents.',
+  HumanDriven: 'A person merges: auto-merge is off, or the pull request changes files a person must merge. The job page says which. Adding the label hands the pull request back to the agents, unless such files are changed.',
   NeedsHuman: 'Parked on a cap, a fault, or a rate limit, from any state. Resume picks up where it stopped, with fresh caps.',
   Merged: 'Done. The worktree is removed, and the checks after the merge file flaky and slow tests as new issues.',
   Cancelled: 'Ended by Cancel on the dashboard, by closing the issue or pull request, or by declining approval.',

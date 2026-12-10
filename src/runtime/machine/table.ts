@@ -115,6 +115,13 @@ const wholeUnproved: Guard = { name: 'whole change not yet proved', test: ({ job
  */
 const labelRemovedCancels: Rule = { when: [takenOver], to: 'Cancelled', reason: () => 'the auto-merge label was removed from the pull request' };
 
+/**
+ * Why a person merges, kept on the job while it is human driven (decided 2026-12-10), so the
+ * dashboard can say so. Files a person must merge give their own reason, the event's.
+ */
+const AUTO_MERGE_OFF = 'auto-merge is off for this job, so a person merges';
+const LABEL_REMOVED = 'the auto-merge label was removed from the pull request, so a person merges';
+
 // Rule builders
 
 /** A loop body: runs while the counter is under its cap, parks once the cap is reached. */
@@ -379,7 +386,7 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
   Approving: {
     // Commits nobody has reviewed yet are reviewed first, those commits only.
     ReviewNeeded: [{ to: 'Reviewing' }],
-    ApprovedAndGreen: [{ when: [awaitingReviewers], to: 'AwaitingReviewer' }, { when: [autoMerge], to: 'ReadyToMerge' }, { to: 'HumanDriven' }],
+    ApprovedAndGreen: [{ when: [awaitingReviewers], to: 'AwaitingReviewer' }, { when: [autoMerge], to: 'ReadyToMerge' }, { to: 'HumanDriven', reason: () => AUTO_MERGE_OFF }],
   },
   FixingCi: {
     CiFixCompleted: buildBeforePush,
@@ -395,13 +402,13 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
   ReadyToMerge: {
     ...livePullRequest('ReadyToMerge'),
     MergePreconditionsMet: [{ to: 'Merging' }],
-    HumanMergeRequired: [{ to: 'HumanDriven' }],
+    HumanMergeRequired: [{ to: 'HumanDriven', reason: ({ event }) => event.reason }],
     // Removing the label is the veto, and it gives the merge back to a human.
-    AutoMergeLabelRemoved: [labelRemovedCancels, { to: 'HumanDriven', autoMerge: false }],
+    AutoMergeLabelRemoved: [labelRemovedCancels, { to: 'HumanDriven', autoMerge: false, reason: () => LABEL_REMOVED }],
   },
   Merging: {
     ...livePullRequest('Merging'),
-    AutoMergeLabelRemoved: [labelRemovedCancels, { to: 'HumanDriven', autoMerge: false }],
+    AutoMergeLabelRemoved: [labelRemovedCancels, { to: 'HumanDriven', autoMerge: false, reason: () => LABEL_REMOVED }],
     // Often thrown out with another pull request of the same queue batch: handed over again
     // (decided 2026-11-01). A red check comes as `ChecksFailed` instead.
     MergeEvicted: capped('merge_queue_evictions', { to: 'ReadyToMerge' }),
@@ -416,7 +423,7 @@ export const SPECIFIC: Readonly<Record<State, RuleMap>> = {
     ...livePullRequest('AwaitingReviewer'),
     ReviewersApproved: [
       { when: [autoMerge], to: 'ReadyToMerge', awaitingReviewers: false },
-      { to: 'HumanDriven', awaitingReviewers: false },
+      { to: 'HumanDriven', awaitingReviewers: false, reason: () => AUTO_MERGE_OFF },
     ],
   },
   HumanDriven: {
