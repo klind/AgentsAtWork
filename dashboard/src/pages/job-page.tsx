@@ -104,7 +104,8 @@ export function JobPage() {
               <FactBadge>{job.repo}</FactBadge>
               <FactBadge>{job.flow}</FactBadge>
               <FactBadge>{job.approvalRequired ? 'approval required' : 'no approval'}</FactBadge>
-              <FactBadge>{job.autoMerge ? 'merges itself' : 'a person merges'}</FactBadge>
+              {/* Files a person must merge hand the merge over with auto-merge still on. */}
+              <FactBadge>{job.autoMerge && job.state !== 'HumanDriven' ? 'merges itself' : 'a person merges'}</FactBadge>
             </div>
             {/* Whose agent logins run the job, fixed when it was taken (setup decision 14). */}
             <p className="mt-2 text-sm text-muted-foreground">{job.person ? `On the agent logins of ${job.person}` : "On nobody's agent logins: it was made before people were kept"}</p>
@@ -117,7 +118,7 @@ export function JobPage() {
         </div>
 
         {/* A park on the budget is said on the Cost card instead, and one on a loop's limit on the Loops card. */}
-        {job.reason && !explanation && !disagreed && !outOfBudget && !loops.stopped && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : 'idle'}>{job.reason}</Notice>}
+        {job.reason && !explanation && !disagreed && !outOfBudget && !loops.stopped && <Notice tone={job.state === 'NeedsHuman' ? 'bad' : job.state === 'HumanDriven' ? 'warn' : 'idle'}>{job.reason}</Notice>}
         {job.dryRunEnded && !job.reason && <Notice tone="warn">{DRY_RUN_ENDED}</Notice>}
 
         {(explanation || disagreed) && (

@@ -4,7 +4,7 @@ import { codeSpans } from './code-spans';
 import { splitDiff } from './diff';
 import { span, took } from './format';
 import { timeSplit } from './time-split';
-import { budgetNote, checkSaid, describedSaid, disagreementOf, lastExplanation, parkReason, timeline, workSaid } from './ledger';
+import { budgetNote, checkSaid, describedSaid, disagreementOf, handOverReason, lastExplanation, parkReason, timeline, workSaid } from './ledger';
 import { loopCard } from './loops';
 import { settingGroups } from './settings';
 import { progressOf, stagesOf } from './stages';
@@ -236,6 +236,14 @@ describe('a park', () => {
     expect(parkReason(park('ReviewRoundCompleted', { fixable: 1 }, 'cap reached: review_rounds'))).toBe('cap reached: review_rounds');
     expect(parkReason(entry('Transition', { eventType: 'AutoMergeLabelAdded', from: 'NeedsHuman', to: 'NeedsHuman', detail: { reason: 'why' } }))).toBeNull();
     expect(parkReason(entry('Transition', { from: 'AwaitingCi', to: 'WaitingOnBase', detail: { reason: 'the base is red' } }))).toBeNull();
+  });
+
+  it('shows on the timeline why a person merges, only where the merge was handed over', () => {
+    const reason = 'it changes files that a person must merge: infra/README.md';
+    expect(handOverReason(entry('Transition', { eventType: 'HumanMergeRequired', from: 'ReadyToMerge', to: 'HumanDriven', detail: { reason } }))).toBe(reason);
+    expect(handOverReason(entry('Transition', { eventType: 'QuestionAsked', from: 'HumanDriven', to: 'HumanDriven', detail: { reason } }))).toBeNull();
+    expect(handOverReason(entry('Transition', { eventType: 'HumanMergeRequired', from: 'ReadyToMerge', to: 'HumanDriven', detail: {} }))).toBeNull();
+    expect(handOverReason(park('BudgetExceeded', {}, 'budget used up'))).toBeNull();
   });
 
   it('says on the Cost card which level of the budget is used up, only when the last park was on the budget', () => {

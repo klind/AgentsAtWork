@@ -145,7 +145,7 @@ export function JobsPage() {
                     <StateBadge state={job.state} dryRunEnded={job.dryRunEnded} />
                     {/* Two lines at most: a park's reason can run to paragraphs, which the job's page shows in full. */}
                     {why(job) !== null && (
-                      <div title={why(job) ?? undefined} className={cn('mt-1 line-clamp-2 text-xs', job.state === 'NeedsHuman' ? 'text-status-bad' : 'text-muted-foreground')}>
+                      <div title={why(job) ?? undefined} className={cn('mt-1 line-clamp-2 text-xs', job.state === 'NeedsHuman' ? 'text-status-bad' : job.state === 'HumanDriven' ? 'text-status-warn' : 'text-muted-foreground')}>
                         {why(job)}
                       </div>
                     )}

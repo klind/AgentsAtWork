@@ -4,7 +4,7 @@ import { Explanation } from '@/components/job/explanation';
 import { Button } from '@/components/ui/button';
 import type { JobDetail, LedgerEntry } from '@/lib/api';
 import { clock, time, webUrl } from '@/lib/format';
-import { parkReason, timeline, workSaid, workSessions, type TriageDetail } from '@/lib/ledger';
+import { handOverReason, parkReason, timeline, workSaid, workSessions, type TriageDetail } from '@/lib/ledger';
 import { stateName } from '@/lib/states';
 import { cn } from 'cn';
 
@@ -75,6 +75,7 @@ function TimelineList({ groups, data, openSession, openRound }: { groups: Return
         const parked = change.to === 'NeedsHuman';
         const merged = change.to === 'Merged';
         const reason = parkReason(change);
+        const handedOver = handOverReason(change);
         const last = index === groups.length - 1;
         return (
           <li key={change.seq} className="relative flex gap-3 pb-2 text-sm last:pb-0">
@@ -91,6 +92,7 @@ function TimelineList({ groups, data, openSession, openRound }: { groups: Return
                 {change.kind === 'Transition' && change.eventType && <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">{change.eventType}</span>}
               </div>
               {reason && <p className="ml-22 text-status-bad">{reason}</p>}
+              {handedOver && <p className="ml-22 text-status-warn">{handedOver}</p>}
               {work.map((entry) => (
                 <WorkRow key={entry.seq} entry={entry} data={data} openSession={openSession} openRound={openRound} />
               ))}
