@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { claudeCode, commandLine, permissions } from '../../../src/adapters/harness/claude-code/claude-code.js';
-import { detectRateLimit } from '../../../src/adapters/harness/claude-code/rate-limit.js';
+import { detectRateLimit, resetTimeOfDay } from '../../../src/adapters/harness/claude-code/rate-limit.js';
 import type { SessionRequest } from '../../../src/adapters/harness/harness.js';
 import type { ExecRequest, ExecResult, Executor } from '../../../src/runtime/executor/executor.js';
 import { hostExecutor } from '../../../src/runtime/executor/host.js';
@@ -180,6 +180,19 @@ describe('a Claude Code session', () => {
     expect(other.rateLimitResetAt).toBeUndefined();
   });
 
+  it('waits for the window to end when the account has hit its 5-hour limit', async () => {
+    const limited = { ...SUCCESS, is_error: true, result: "You've hit your 5-hour limit \u00b7 resets 6:40pm (UTC)" };
+    expect(await claudeCode.run(request(playback([lines(INIT, WINDOW, limited)])))).toMatchObject({
+      errorKind: 'rate-limit',
+      rateLimitResetAt: '2026-10-04T13:00:00.000Z',
+    });
+    // Without a window in the stream, the time of day in the text is what there is.
+    const untold = await claudeCode.run(request(playback([lines(INIT, limited)])));
+    expect(untold.errorKind).toBe('rate-limit');
+    expect(untold.rateLimitResetAt).toMatch(/T18:40:00\.000Z$/);
+    expect(Date.parse(untold.rateLimitResetAt!)).toBeGreaterThan(Date.now());
+  });
+
   it('reports a session that died without a result as an error, with what it wrote to stderr', async () => {
     const died = playback([lines(INIT)], { exitCode: 1, stderr: 'Error: not logged in\n' });
     expect(await claudeCode.run(request(died))).toEqual({
@@ -347,5 +360,22 @@ describe('detecting a rate limit', () => {
     expect(detectRateLimit('usage limit reached|1735689600000')).toEqual({ resetAt: '2025-01-01T00:00:00.000Z' });
     expect(detectRateLimit('You have hit your usage limit.')).toEqual({});
     expect(detectRateLimit('TypeError: x is not a function')).toBeNull();
+  });
+
+  it('knows the wordings for the limit of each window, and not a limit of something else', () => {
+    for (const text of ["You've hit your 5-hour limit", 'You\u2019ve hit your weekly limit', "You've hit your limit"]) {
+      expect(detectRateLimit(text), text).toEqual({});
+    }
+    expect(detectRateLimit('The file is over the size limit')).toBeNull();
+  });
+
+  it('takes the next time of day after now, and leaves any other wording alone', () => {
+    const now = new Date('2026-10-03T17:42:00Z');
+    expect(resetTimeOfDay('resets 6:40pm (UTC)', now)).toBe('2026-10-03T18:40:00.000Z');
+    expect(resetTimeOfDay('resets 12am (UTC)', now)).toBe('2026-10-04T00:00:00.000Z');
+    expect(resetTimeOfDay('resets 3am (UTC)', now)).toBe('2026-10-04T03:00:00.000Z');
+    // Another zone, or a day named before the time, would be read wrong as a time of day in UTC.
+    expect(resetTimeOfDay('resets 3am (Europe/Copenhagen)', now)).toBeUndefined();
+    expect(resetTimeOfDay('resets Oct 7 at 6pm (UTC)', now)).toBeUndefined();
   });
 });
