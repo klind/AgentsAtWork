@@ -4,7 +4,7 @@ import { fail, pass } from '../../../runtime/doctor/check.js';
 import type { HarnessAdapter, SessionRequest, SessionResult } from '../harness.js';
 import { runInTerminal, type InteractiveRequest } from '../interactive.js';
 import { redactLine } from '../redact.js';
-import { detectRateLimit } from './rate-limit.js';
+import { detectRateLimit, resetTimeOfDay } from './rate-limit.js';
 import { StreamParser } from './stream.js';
 import { claudeCodeView } from './view.js';
 
@@ -246,9 +246,11 @@ function classify(
   if (!result.isError) return result;
   if (how.timedOut) return { ...result, errorKind: 'timeout' };
   if (how.overTurns) return { ...result, errorKind: 'max-turns' };
-  const limit = detectRateLimit(`${result.resultText} ${how.stderr}`);
+  const said = `${result.resultText} ${how.stderr}`;
+  const limit = detectRateLimit(said);
   if (!limit) return result;
-  // The failure's own text names the reset time first; otherwise the window end the stream reported.
-  const resetAt = limit.resetAt ?? how.resetAt;
+  // The failure's own text names the reset time first; then the window end the stream reported; then
+  // a time of day in the text.
+  const resetAt = limit.resetAt ?? how.resetAt ?? resetTimeOfDay(said, new Date());
   return { ...result, errorKind: 'rate-limit', ...(resetAt === undefined ? {} : { rateLimitResetAt: resetAt }) };
 }
