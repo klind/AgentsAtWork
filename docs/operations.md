@@ -347,8 +347,8 @@ Tailwind, and shadcn/ui. `npm run build` builds it into `dashboard/dist`, and th
 those files itself at `/dashboard`, `/dashboard/jobs/<id>`, `/dashboard/interviews`,
 `/dashboard/interviews/<id>`, `/dashboard/people`, and the other pages below; nothing is
 loaded from the internet, the fonts included. When the build is missing, those addresses answer 503
-with the command to run. It is dark by default; the sun and moon button at the top right switches to
-light, and the browser remembers the choice.
+with the command to run. It follows the computer's light or dark setting by default; the switch at the
+top right picks System, Light, or Dark, and the browser remembers Light or Dark.
 
 To work on the dashboard, run `AGENTSATWORK_URL=http://127.0.0.1:5199 npm run dev -w dashboard`
 with a runtime listening at that address. Vite serves the pages with live reload and passes the

@@ -1,13 +1,29 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#e6e6e6" />
     <title>AgentsAtWork</title>
     <link rel="icon" type="image/svg+xml" href="/src/favicon.svg" />
     <script>
-      // Light mode only when this browser chose it, before the page is drawn, so it never flashes dark.
-      try { if (localStorage.getItem('agentsatwork-theme') === 'light') document.documentElement.classList.remove('dark'); } catch {}
+      // Light or dark before the page is drawn, so it never shows in the wrong mode first. Inline: the runtime serves
+      // only this page and the built assets, and sends no content security policy. src/lib/theme-mode.ts keeps the
+      // same rules for the switch in the title bar.
+      (function () {
+        var choice = null;
+        try {
+          choice = window.localStorage.getItem('agentsatwork.theme');
+        } catch (e) {
+          // Storage can be blocked; the computer's setting decides then.
+        }
+        var dark =
+          choice === 'dark' ||
+          (choice !== 'light' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', dark ? '#000000' : '#e6e6e6');
+      })();
     </script>
   </head>
   <body>
