@@ -1575,6 +1575,12 @@ alternative was to write the gap down and wait for container mode.
   loaded from a font service: the system's own fonts are used. The alternatives were graphite with orange, with blue, and
   with orange for the brand and blue for activity. Built the same day (assumption 115), in the
   layout of shadcn's dashboard block.
+  Changed on 2026-12-18 to Annualia's look, so the two match: a black page with `#080808` cards
+  in dark mode, a `#e6e6e6` page with white cards and white, outlined fields in light mode, and a
+  0.625rem radius (values in `dashboard/src/theme.css`). The mode now follows the computer's
+  setting, with a System, Light, and Dark switch in the title bar; only Light or Dark is kept, in
+  localStorage under `agentsatwork.theme`, and a script in `index.html` sets it before the page is
+  drawn. A choice kept under the old key, `agentsatwork-theme`, is not read.
 - Metrics endpoint: jobs started, merged, cancelled, parked; merge rate; cost per merged PR; time to
   first PR and to merge; CI-red rate; rounds per job; human interventions. Anonymous by design.
 - The dashboard and every endpoint bind to localhost by default. Binding to any other address

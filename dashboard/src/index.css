@@ -215,6 +215,13 @@
 }
 
 @layer base {
+  /* Native controls (selects, checkboxes, scrollbars) drawn in the mode the page is in. */
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
   /* Code as it is written: no ligature may draw => as an arrow in a diff. */
   .font-mono,
   code,

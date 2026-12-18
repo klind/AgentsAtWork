@@ -1,34 +1,38 @@
-import { Moon, Sun } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { Monitor, Moon, Sun, type LucideIcon } from 'lucide-react';
+import { setThemeChoice, THEME_CHOICES, useThemeChoice, type ThemeChoice } from '@/lib/theme-mode';
+import { cn } from 'cn';
 
-type Theme = 'dark' | 'light';
+const OPTIONS: Record<ThemeChoice, { icon: LucideIcon; label: string }> = {
+  system: { icon: Monitor, label: 'System' },
+  light: { icon: Sun, label: 'Light' },
+  dark: { icon: Moon, label: 'Dark' },
+};
 
-const KEY = 'agentsatwork-theme';
-
-/** Dark by default, light behind the toggle (decided 2026-11-28). The choice is kept in this browser. */
-function stored(): Theme {
-  try {
-    return localStorage.getItem(KEY) === 'light' ? 'light' : 'dark';
-  } catch {
-    return 'dark';
-  }
-}
-
+/** The title bar's mode switch: follow the computer, light, or dark. The chosen one is marked. */
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>(stored);
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try {
-      localStorage.setItem(KEY, theme);
-    } catch {
-      // A browser that keeps nothing shows dark each time.
-    }
-  }, [theme]);
-  const next = theme === 'dark' ? 'light' : 'dark';
+  const choice = useThemeChoice();
   return (
-    <Button variant="ghost" size="icon-sm" aria-label={`Switch to ${next} mode`} onClick={() => setTheme(next)}>
-      {theme === 'dark' ? <Sun /> : <Moon />}
-    </Button>
+    <div role="group" aria-label="Color mode" className="flex items-center gap-0.5 rounded-md border p-0.5">
+      {THEME_CHOICES.map((option) => {
+        const { icon: Icon, label } = OPTIONS[option];
+        const chosen = option === choice;
+        return (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={chosen}
+            aria-label={label}
+            title={label}
+            onClick={() => setThemeChoice(option)}
+            className={cn(
+              'flex size-6 items-center justify-center rounded-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 [&_svg]:size-3.5',
+              chosen && 'bg-accent text-foreground',
+            )}
+          >
+            <Icon />
+          </button>
+        );
+      })}
+    </div>
   );
 }

@@ -1,42 +1,52 @@
 /*
- * The brand theme, for shadcn/ui on Tailwind 4 (decided by Kristian on 2026-11-29). It takes the
- * colors of the Pet Parent Connect admin dashboard: Tailwind's gray and blue palette, a gray-900
- * page with gray-800 cards in dark mode. Light mode is the same palette turned over, on a #cfcfcf
- * page so the white cards stand out. Dark is the default; the light theme applies when the root
- * element lacks the `dark` class.
+ * The brand theme, for shadcn/ui on Tailwind 4, with Tailwind's gray and blue palette. Two sets:
+ * light (:root) and dark (.dark). Dark mode is a black page with cards a step lighter. Light mode is
+ * a #e6e6e6 page with white cards and white, outlined fields.
  *
- * Tokens only: nothing here reaches into a component, and shadcn's own shapes (radius, hover,
- * focus ring, padding) stay as shadcn has them. This file is meant to be copied unchanged into
- * any other dashboard built with shadcn. Import it after "tailwindcss".
+ * Which set applies: the script in index.html puts the `dark` class on <html> before the page is
+ * drawn, following the computer's setting unless the visitor chose Light or Dark in the title bar's
+ * switch (src/lib/theme-mode.ts). Without the class the light set applies.
  *
- * Every color is a Tailwind palette variable (`--color-gray-900` and so on), so the values are
- * Tailwind 4's own oklch definitions.
+ * Tokens only: nothing here reaches into a component. One change sits in the components: shadcn's
+ * fields are transparent in light mode, and ours are filled white (`bg-white dark:bg-input/30`).
+ * Import this file after "tailwindcss".
+ *
+ * The values are Annualia's (klind/Annualia, apps/web/src/theme.css, as of 2026-12-18), taken over
+ * so the two look alike. Colors are Tailwind palette variables (`--color-gray-900` and so on,
+ * Tailwind 4's own oklch definitions) where one fits, and hex values for the page, surface, line
+ * and field colors.
  */
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* #cfcfcf, chosen by Kristian on 2026-11-28 in place of white, so the white cards stand out. */
-  --background: #cfcfcf;
+  /* A light gray page with white cards and popovers, as in Annualia (2026-12-18). */
+  --background: #e6e6e6;
   --foreground: var(--color-gray-900);
-  --card: var(--color-white);
+  --card: #ffffff;
   --card-foreground: var(--color-gray-900);
-  --popover: var(--color-white);
+  --popover: #ffffff;
   --popover-foreground: var(--color-gray-900);
   --primary: var(--color-blue-600);
   --primary-foreground: var(--color-white);
-  --secondary: var(--color-gray-100);
-  --secondary-foreground: var(--color-gray-700);
-  /* Blue text (links, card headings), apart from primary so buttons and text can differ. */
-  --link: var(--color-blue-600);
-  --muted: var(--color-gray-100);
-  --muted-foreground: var(--color-gray-500);
-  --accent: var(--color-gray-100);
+  /* One gray for secondary buttons, muted areas and hover, darker than the page so it shows on it and on white. */
+  --secondary: #dcdcdc;
+  --secondary-foreground: var(--color-gray-900);
+  /* Blue text (links, card headings), apart from primary so buttons and text can differ. blue-700, since blue-600
+     falls short of AA contrast as text on the gray page. */
+  --link: var(--color-blue-700);
+  --muted: #dcdcdc;
+  /* gray-600: gray-500 falls short of AA contrast on the gray page. */
+  --muted-foreground: var(--color-gray-600);
+  --accent: #dcdcdc;
   --accent-foreground: var(--color-gray-900);
-  --destructive: var(--color-red-600);
+  /* red-700, so error text keeps AA contrast on the gray page. */
+  --destructive: var(--color-red-700);
   --destructive-foreground: var(--color-white);
-  --border: var(--color-gray-200);
-  --input: var(--color-gray-200);
+  /* Lines a step darker than the page, so they show on it and on the white cards. */
+  --border: #cfcfcf;
+  /* The fields' outline. The components fill a field white in light mode, so it stands out on the page. */
+  --input: #b5b5b5;
   --ring: var(--color-blue-500);
   --chart-1: var(--color-blue-500);
   --chart-2: var(--color-blue-600);
@@ -44,13 +54,14 @@
   --chart-4: var(--color-blue-800);
   --chart-5: var(--color-blue-900);
   /* The same as the background, so the frame around the page matches. */
-  --sidebar: #cfcfcf;
+  --sidebar: #e6e6e6;
   --sidebar-foreground: var(--color-gray-700);
   --sidebar-primary: var(--color-blue-600);
   --sidebar-primary-foreground: var(--color-white);
-  --sidebar-accent: var(--color-gray-100);
+  /* A white step up from the page, as the dark set's is a step lighter than black. */
+  --sidebar-accent: #ffffff;
   --sidebar-accent-foreground: var(--color-gray-900);
-  --sidebar-border: var(--color-gray-200);
+  --sidebar-border: #cfcfcf;
   --sidebar-ring: var(--color-blue-500);
 
   /* The system font stack of the Pet Parent Connect dashboard, and Tailwind's default mono. */
@@ -58,38 +69,41 @@
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
     monospace;
-  /* shadcn's radius, kept (Kristian, 2026-11-29). */
-  --radius: 0.375rem;
+  /* shadcn's default radius, for rounder fields and buttons (2026-12-18). */
+  --radius: 0.625rem;
 
   /* Status: red needs a person, green merged, yellow a warning or dry run, gray idle. Darker
-     shades than in dark mode, so they read on light gray and white. */
-  --status-bad: var(--color-red-600);
-  --status-good: var(--color-green-700);
-  --status-warn: var(--color-amber-600);
-  --status-idle: var(--color-gray-500);
+     shades than in dark mode, so they keep AA contrast as text on the gray page, on white, and on
+     their own 10% tint (the banners). */
+  --status-bad: var(--color-red-800);
+  --status-good: var(--color-green-800);
+  --status-warn: var(--color-amber-800);
+  --status-idle: var(--color-gray-600);
 }
 
 .dark {
-  --background: var(--color-gray-900);
+  /* A black page, and each surface on it a step lighter with a faint blue tint (2026-12-18). */
+  --background: #000000;
   --foreground: var(--color-gray-50);
-  --card: var(--color-gray-800);
+  --card: #080808;
   --card-foreground: var(--color-gray-50);
-  --popover: var(--color-gray-800);
+  --popover: #080808;
   --popover-foreground: var(--color-gray-50);
   --primary: var(--color-blue-600);
   --primary-foreground: var(--color-white);
-  --secondary: var(--color-gray-700);
+  --secondary: #1e222b;
   --secondary-foreground: var(--color-gray-50);
   /* blue-600 is too dark to read as text on gray-800; Pet Parent Connect uses blue-400 for it. */
   --link: var(--color-blue-400);
-  --muted: var(--color-gray-700);
+  --muted: #1e222b;
   --muted-foreground: var(--color-gray-400);
-  --accent: var(--color-gray-700);
+  --accent: #1e222b;
   --accent-foreground: var(--color-white);
   --destructive: var(--color-red-600);
   --destructive-foreground: var(--color-white);
-  --border: var(--color-gray-700);
-  --input: var(--color-gray-600);
+  --border: #292929;
+  /* The fields' border; shadcn fills a field with it at 30%, a step lighter than the page. */
+  --input: #292929;
   --ring: var(--color-blue-500);
   --chart-1: var(--color-blue-400);
   --chart-2: var(--color-blue-500);
@@ -97,13 +111,13 @@
   --chart-4: var(--color-blue-700);
   --chart-5: var(--color-blue-800);
   /* The same as the background, so the frame around the page matches. */
-  --sidebar: var(--color-gray-900);
+  --sidebar: #000000;
   --sidebar-foreground: var(--color-gray-300);
   --sidebar-primary: var(--color-blue-600);
   --sidebar-primary-foreground: var(--color-white);
-  --sidebar-accent: var(--color-gray-800);
+  --sidebar-accent: #14171f;
   --sidebar-accent-foreground: var(--color-white);
-  --sidebar-border: var(--color-gray-700);
+  --sidebar-border: #292929;
   --sidebar-ring: var(--color-blue-500);
 
   --status-bad: var(--color-red-400);

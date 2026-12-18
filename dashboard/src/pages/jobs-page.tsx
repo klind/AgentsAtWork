@@ -47,7 +47,7 @@ function PullRequestLink({ pullRequest }: { pullRequest: ListedJob['pullRequest'
 
 /** The style of a native select, as on the Interviews page, sized to its content. */
 const SELECT =
-  'h-8 max-w-full rounded-md border border-input bg-transparent px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30';
+  'h-8 max-w-full rounded-md border border-input bg-white px-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30';
 
 /** The job list (DESIGN.md section 10), refreshed from `GET /jobs` every two seconds. */
 export function JobsPage() {

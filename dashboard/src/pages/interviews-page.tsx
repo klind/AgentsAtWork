@@ -114,7 +114,7 @@ export function who(interview: Interview): string {
   return interview.github ? `@${interview.github}` : interview.person;
 }
 
-const FIELD = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30';
+const FIELD = 'h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30';
 
 /**
  * The start of an interview (decisions (b), (f), and (m)): whom it is for, the repository, whether it
